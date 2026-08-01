@@ -5,7 +5,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Chat, User, Message } from '../types';
-import { Send, CheckCircle2, MessageSquare, Clock, Zap, Image as ImageIcon, Camera, X, Paperclip, Sparkles, Search, UserPlus } from 'lucide-react';
+import { Send, CheckCircle2, MessageSquare, Clock, Zap, Image as ImageIcon, Camera, X, Paperclip, Sparkles, Search, UserPlus, ArrowLeft } from 'lucide-react';
 import { MOCK_USERS } from '../data/mockData';
 
 interface MessagesViewProps {
@@ -16,6 +16,8 @@ interface MessagesViewProps {
   currentUser: User;
   onStartNewChat: (user: User) => void;
   typingChats?: Record<string, boolean>;
+  onExitMessages?: () => void;
+  onRemoveMessagePhoto?: (chatId: string, messageId: string) => void;
 }
 
 const CHAT_IMAGE_PRESETS = [
@@ -33,7 +35,9 @@ export default function MessagesView({
   onSendMessage,
   currentUser,
   onStartNewChat,
-  typingChats = {}
+  typingChats = {},
+  onExitMessages,
+  onRemoveMessagePhoto
 }: MessagesViewProps) {
   const [typedText, setTypedText] = useState('');
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
@@ -83,10 +87,24 @@ export default function MessagesView({
   return (
     <div id="messages-view-root" className="grid grid-cols-12 flex-1 max-h-screen min-h-screen bg-white">
       {/* 1. Chats Directory List (Col span 5) */}
-      <div className="col-span-12 md:col-span-5 border-r border-neutral-200 h-screen overflow-y-auto flex flex-col bg-white">
-        <header className="px-5 py-4 border-b border-neutral-200 sticky top-0 bg-white/95 backdrop-blur-md z-10 select-none">
+      <div className={`col-span-12 md:col-span-5 border-r border-neutral-200 h-screen overflow-y-auto flex flex-col bg-white ${
+        activeChatId ? 'hidden md:flex' : 'flex'
+      }`}>
+        <header className="px-4 py-4 border-b border-neutral-200 sticky top-0 bg-white/95 backdrop-blur-md z-10 select-none">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              {/* Back / Exit Arrow Button to exit messaging completely */}
+              {onExitMessages && (
+                <button
+                  id="btn-exit-messages"
+                  type="button"
+                  onClick={onExitMessages}
+                  className="p-1 px-1.5 -ml-1 rounded-xl hover:bg-neutral-100 text-neutral-500 hover:text-black transition-colors flex items-center justify-center gap-1 cursor-pointer mr-0.5"
+                  title="Exit Messages"
+                >
+                  <ArrowLeft className="w-5 h-5 text-neutral-600" />
+                </button>
+              )}
               {/* Mobile Logo on top-left of viewport */}
               <div 
                 className="md:hidden flex items-center gap-1.5 cursor-pointer group" 
@@ -299,13 +317,7 @@ export default function MessagesView({
                     className="w-11 h-11 rounded-full object-cover border border-neutral-200"
                     referrerPolicy="no-referrer"
                   />
-                  <span className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-white rounded-full ${
-                    chat.user.isActive || chat.user.activeStatus === 'active'
-                      ? 'bg-green-500 animate-pulse'
-                      : chat.user.activeStatus === 'away'
-                        ? 'bg-amber-400'
-                        : 'bg-neutral-300'
-                  }`} title={chat.user.isActive || chat.user.activeStatus === 'active' ? "Active Now" : chat.user.activeStatus === 'away' ? "Away" : "Offline"}></span>
+
                 </div>
                 <div className="flex-grow min-w-0">
                   <div className="flex items-center justify-between">
@@ -343,12 +355,24 @@ export default function MessagesView({
       </div>
 
       {/* 2. Chat Conversation Panel (Col span 7) */}
-      <div className="col-span-12 md:col-span-7 h-screen flex flex-col bg-neutral-50/50">
+      <div className={`col-span-12 md:col-span-7 h-screen flex flex-col bg-neutral-50/50 ${
+        activeChatId ? 'flex' : 'hidden md:flex'
+      }`}>
         {activeChat ? (
           <>
             {/* Conversation Active Header */}
             <header className="px-5 py-3.5 border-b border-neutral-200 bg-white flex justify-between items-center select-none shadow-sm/30">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
+                {/* Back Arrow to exit active chat room and return to Directory list on mobile or clear context */}
+                <button
+                  id="btn-close-active-chat"
+                  type="button"
+                  onClick={() => setActiveChatId(null)}
+                  className="p-1.5 rounded-xl hover:bg-neutral-100 text-neutral-505 hover:text-black transition-colors flex items-center justify-center gap-1 cursor-pointer mr-0.5"
+                  title="Exit Chat Room"
+                >
+                  <ArrowLeft className="w-5 h-5 text-neutral-600" />
+                </button>
                 <div className="relative">
                   <img 
                     src={activeChat.user.avatar} 
@@ -356,13 +380,7 @@ export default function MessagesView({
                     className="w-10 h-10 rounded-full object-cover border border-neutral-200"
                     referrerPolicy="no-referrer"
                   />
-                  <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 border border-white rounded-full ${
-                    activeChat.user.isActive || activeChat.user.activeStatus === 'active'
-                      ? 'bg-green-500 animate-pulse'
-                      : activeChat.user.activeStatus === 'away'
-                        ? 'bg-amber-400'
-                        : 'bg-neutral-300'
-                  }`} title={activeChat.user.isActive || activeChat.user.activeStatus === 'active' ? "Active Now" : activeChat.user.activeStatus === 'away' ? "Away" : "Offline"}></span>
+
                 </div>
                 <div className="flex flex-col leading-none">
                   <span className="font-sans text-xs font-bold text-neutral-950 flex items-center gap-0.5">
@@ -370,11 +388,7 @@ export default function MessagesView({
                     {activeChat.user.isVerified && <span className="text-blue-500 text-[10px]">✓</span>}
                   </span>
                   <span className="font-mono text-[10px] text-neutral-400 mt-0.5">
-                    {activeChat.user.isActive || activeChat.user.activeStatus === 'active' 
-                      ? 'active now' 
-                      : activeChat.user.activeStatus === 'away' 
-                        ? 'away' 
-                        : 'offline'} • @{activeChat.user.username}
+                    @{activeChat.user.username}
                   </span>
                 </div>
               </div>
@@ -409,13 +423,26 @@ export default function MessagesView({
                         : 'bg-white text-neutral-900 border border-neutral-200/60 rounded-bl-none'
                     }`}>
                       {msg.image && (
-                        <div className="mb-2 rounded-xl overflow-hidden max-w-sm border border-neutral-150 shadow-sm bg-neutral-100">
+                        <div 
+                          className="mb-2 rounded-xl overflow-hidden max-w-sm border border-neutral-150 shadow-sm bg-neutral-100 relative group/msg-photo cursor-pointer"
+                          onClick={() => {
+                            if (onRemoveMessagePhoto && activeChatId) {
+                              onRemoveMessagePhoto(activeChatId, msg.id);
+                            }
+                          }}
+                          title="Click to instantly remove photo from this message log"
+                        >
                           <img 
                             src={msg.image} 
                             alt="Shared photography" 
-                            className="max-h-60 object-cover rounded-xl w-full"
+                            className="max-h-60 object-cover rounded-xl w-full group-hover/msg-photo:brightness-75 transition-all"
                             referrerPolicy="no-referrer"
                           />
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover/msg-photo:opacity-100 flex items-center justify-center transition-all">
+                            <span className="bg-red-600 text-white font-sans text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm">
+                              Remove Photo
+                            </span>
+                          </div>
                         </div>
                       )}
                       {msg.content}
@@ -561,20 +588,32 @@ export default function MessagesView({
                 </div>
               </div>
 
-              {/* Attached image preview area */}
+              {/* Attached image preview area with instant click behavior */}
               {attachedImage && (
-                <div className="mb-3.5 relative inline-block">
-                  <div className="relative rounded-2xl overflow-hidden border border-neutral-200 shadow-md">
+                <div 
+                  className="mb-3.5 relative inline-block cursor-pointer group/preview"
+                  onClick={() => setAttachedImage(null)}
+                  title="Click directly to instantly remove photo"
+                >
+                  <div className="relative rounded-2xl overflow-hidden border border-neutral-200 shadow-md hover:border-red-500 transition-all">
                     <img 
                       src={attachedImage} 
                       alt="Pending attachment thumbnail" 
-                      className="w-24 h-24 object-cover"
+                      className="w-24 h-24 object-cover group-hover/preview:opacity-75 transition-opacity"
                     />
+                    <div className="absolute inset-0 bg-red-600/10 opacity-0 group-hover/preview:opacity-100 flex items-center justify-center transition-opacity">
+                      <span className="bg-red-600 text-[8px] font-mono font-bold text-white px-2 py-1 rounded-md uppercase tracking-wider shadow-sm">
+                        Remove
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setAttachedImage(null)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAttachedImage(null);
+                      }}
                       title="Remove attachment"
-                      className="absolute top-1.5 right-1.5 p-1 bg-black/75 hover:bg-black rounded-full text-white transition-colors"
+                      className="absolute top-1.5 right-1.5 p-1 bg-black/75 hover:bg-black rounded-full text-white transition-colors z-10"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

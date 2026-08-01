@@ -3,11 +3,33 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { User, Post } from '../types';
 import PostCard from './PostCard';
-import { Calendar, Globe, MapPin, Edit3, Save, X, Sparkles, Check, Mail, LogOut } from 'lucide-react';
+import { Calendar, Globe, MapPin, Edit3, Save, X, Sparkles, Check, Mail, LogOut, Camera, UploadCloud, PenSquare, Image as ImageIcon } from 'lucide-react';
 import { motion } from 'motion/react';
+
+const AVATAR_PRESETS = [
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
+  'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
+  'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=200&q=80',
+  'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=200&q=80',
+  'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=200&q=80',
+  'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?auto=format&fit=crop&w=200&q=80',
+  'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80'
+];
+
+const BANNER_PRESETS = [
+  'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1604871000636-074fa5117945?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?auto=format&fit=crop&w=1000&q=80',
+  'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=1000&q=80'
+];
 
 interface ProfileViewProps {
   currentUser: User;
@@ -18,6 +40,7 @@ interface ProfileViewProps {
   onRepost: (postId: string) => void;
   onBookmark: (postId: string) => void;
   onAddComment: (postId: string, content: string) => void;
+  onPublishPost: (content: string, image: string | undefined, video: string | undefined, tagsList: string[], isOnline?: boolean, broadcastInfo?: string) => void;
   isFollowing?: boolean;
   onToggleFollow?: (userId: string) => void;
   onStartMessage?: (userId: string) => void;
@@ -35,6 +58,7 @@ export default function ProfileView({
   onRepost,
   onBookmark,
   onAddComment,
+  onPublishPost,
   isFollowing = false,
   onToggleFollow,
   onStartMessage,
@@ -53,6 +77,32 @@ export default function ProfileView({
   const [editedBanner, setEditedBanner] = useState(currentUser.banner);
   const [editedAvatar, setEditedAvatar] = useState(currentUser.avatar);
 
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [showBannerModal, setShowBannerModal] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [content, setContent] = useState('');
+  const [image, setImage] = useState<string | undefined>(undefined);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!content.trim() && !image) return;
+    
+    // Simple tag extraction
+    const tags = content.match(/#\w+/g) || [];
+    onPublishPost(content, image, undefined, tags);
+    setContent('');
+    setImage(undefined);
+  };
+  
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const reader = new FileReader();
+      reader.onloadend = () => setImage(reader.result as string);
+      reader.readAsDataURL(e.target.files[0]);
+    }
+  };
+
   // Reset editing mode when target profile user changes
   useEffect(() => {
     setIsEditing(false);
@@ -63,6 +113,58 @@ export default function ProfileView({
     setEditedBanner(currentUser.banner);
     setEditedAvatar(currentUser.avatar);
   }, [targetUser.id, currentUser]);
+
+  const handleAvatarFile = (file: File) => {
+    if (file && file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setEditedAvatar(reader.result as string);
+        setIsEditing(true);
+        setShowAvatarModal(false);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleBannerFile = (file: File) => {
+    if (file && file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setEditedBanner(reader.result as string);
+        setIsEditing(true);
+        setShowBannerModal(false);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleDrag = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true);
+    } else if (e.type === "dragleave") {
+      setDragActive(false);
+    }
+  };
+
+  const handleAvatarDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleAvatarFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleBannerDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleBannerFile(e.dataTransfer.files[0]);
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,9 +216,7 @@ export default function ProfileView({
             <h1 className="font-display font-medium text-lg text-neutral-900 tracking-tight flex items-center gap-1.5">
               {targetUser.name}
               {targetUser.isVerified && <span className="text-blue-500 text-xs">✓</span>}
-              {(targetUser.isActive || targetUser.activeStatus === 'active') && (
-                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse inline-block" title="Online now"></span>
-              )}
+
             </h1>
             <p className="font-mono text-[10px] text-neutral-400">
               @{targetUser.username} • {myPosts.length} post{myPosts.length !== 1 ? 's' : ''} broadcasted
@@ -128,31 +228,52 @@ export default function ProfileView({
       {/* 2. Banner & Identity Frame */}
       <div id="profile-hero-section" className="relative">
         {/* Banner container */}
-        <div className="h-44 md:h-52 bg-neutral-200 overflow-hidden relative border-b border-neutral-100">
+        <div className="h-44 md:h-52 bg-neutral-200 overflow-hidden relative border-b border-neutral-100 group/banner">
           <img 
-            src={targetUser.banner} 
+            src={isOwnProfile ? editedBanner : targetUser.banner} 
             alt="Profile banner"
             className="w-full h-full object-cover select-none"
             referrerPolicy="no-referrer"
           />
+          {isOwnProfile && (
+            <button
+              type="button"
+              id="btn-edit-banner-overlay"
+              onClick={() => {
+                setShowBannerModal(true);
+              }}
+              className="absolute inset-0 bg-black/40 opacity-0 group-hover/banner:opacity-100 flex flex-col items-center justify-center text-white font-sans text-xs font-semibold transition-opacity cursor-pointer gap-1"
+            >
+              <Camera className="w-5 h-5 text-white animate-pulse" />
+              <span className="font-sans text-xs font-bold leading-none tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)]">Change Banner Aesthetics</span>
+            </button>
+          )}
         </div>
 
         {/* Floating Avatar */}
         <div className="absolute top-28 md:top-36 left-5">
-          <div className="relative inline-block">
+          <div className="relative inline-block group/avatar">
             <img 
-              src={targetUser.avatar} 
+              src={isOwnProfile ? editedAvatar : targetUser.avatar} 
               alt="Profile avatar"
-              className="w-24 h-24 md:w-28 md:h-28 rounded-full object-cover border-4 border-white bg-white ring-1 ring-neutral-200 shadow-sm"
+              className="w-24 h-24 md:w-28 md:h-28 rounded-full object-cover border-4 border-white bg-white ring-1 ring-neutral-200 shadow-md group-hover/avatar:brightness-90 transition-all duration-150"
               referrerPolicy="no-referrer"
             />
-            <span className={`absolute bottom-1 right-1 w-5.5 h-5.5 border-4 border-white rounded-full ${
-              targetUser.isActive || targetUser.activeStatus === 'active'
-                ? 'bg-green-500'
-                : targetUser.activeStatus === 'away'
-                  ? 'bg-amber-400'
-                  : 'bg-neutral-300'
-            }`} title={targetUser.isActive || targetUser.activeStatus === 'active' ? "Online Now" : targetUser.activeStatus === 'away' ? "Away" : "Offline"}></span>
+            {isOwnProfile && (
+              <button
+                type="button"
+                id="btn-edit-avatar-overlay"
+                onClick={() => {
+                  setShowAvatarModal(true);
+                }}
+                className="absolute inset-0 bg-black/40 rounded-full flex flex-col items-center justify-center text-white opacity-0 group-hover/avatar:opacity-100 transition-opacity cursor-pointer border-4 border-transparent gap-0.5"
+                title="Change Avatar Photo"
+              >
+                <Camera className="w-5 h-5 mb-0.5" />
+                <span className="font-sans text-[9px] font-extrabold uppercase tracking-widest text-neutral-100 shadow-text">Modify</span>
+              </button>
+            )}
+
           </div>
         </div>
 
@@ -232,22 +353,7 @@ export default function ProfileView({
                 {targetUser.name}
                 {targetUser.isVerified && <span className="text-blue-500 text-sm">✓</span>}
               </h2>
-              {targetUser.isActive || targetUser.activeStatus === 'active' ? (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-200/40">
-                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
-                  Active now
-                </span>
-              ) : targetUser.activeStatus === 'away' ? (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/40">
-                  <span className="w-1.5 h-1.5 bg-amber-400 rounded-full"></span>
-                  Away
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-neutral-500 bg-neutral-100 px-2 py-0.5 rounded-full border border-neutral-200/40">
-                  <span className="w-1.5 h-1.5 bg-neutral-300 rounded-full"></span>
-                  Offline
-                </span>
-              )}
+
             </div>
             <p className="font-mono text-xs text-neutral-400 mt-1">
               @{targetUser.username}
@@ -388,6 +494,40 @@ export default function ProfileView({
       </div>
 
       {/* 4. Display of User's Personal Broadcasts list */}
+      {isOwnProfile && (
+        <div id="profile-composer" className="bg-white p-5 border-b border-neutral-200">
+          <form onSubmit={handleSubmit} className="flex gap-4">
+            <img 
+              src={currentUser.avatar} 
+              alt={currentUser.name} 
+              className="w-11 h-11 rounded-full object-cover border border-neutral-200/50 flex-shrink-0"
+              referrerPolicy="no-referrer"
+            />
+            <div className="flex-grow flex flex-col gap-3">
+              <textarea
+                placeholder="What creative system are you building today?"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                rows={3}
+                className="w-full text-sm text-neutral-900 placeholder-neutral-400 focus:outline-none resize-none font-sans py-1 leading-relaxed"
+              />
+              {image && (
+                <div className="relative w-full h-32 rounded-lg overflow-hidden border border-neutral-200">
+                  <img src={image} alt="preview" className="w-full h-full object-cover" />
+                  <button type="button" onClick={() => setImage(undefined)} className="absolute top-2 right-2 p-1 bg-black/50 rounded-full text-white"><X className="w-3 h-3"/></button>
+                </div>
+              )}
+              <div className="flex justify-between items-center">
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="text-neutral-500 hover:text-black">
+                  <ImageIcon className="w-5 h-5"/>
+                  <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
+                </button>
+                <button type="submit" className="bg-black text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-neutral-800">Post</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
       <div id="profile-posts-list" className="p-4 md:p-5 flex flex-col gap-1">
         <h3 className="font-display font-bold text-xs text-neutral-400 uppercase tracking-widest mb-3 font-mono">
           {isOwnProfile ? 'My Personal Broadcast Logs' : `${targetUser.name}'s Broadcast Logs`}
@@ -415,6 +555,214 @@ export default function ProfileView({
           </div>
         )}
       </div>
+
+      {/* 🔮 CUSTOM INTERACTIVE AVATAR MODAL */}
+      {showAvatarModal && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowAvatarModal(false)}
+        >
+          <div 
+            className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-xl border border-neutral-100 flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-150">
+              <h3 className="font-display font-bold text-sm text-neutral-900 uppercase tracking-wide flex items-center gap-2">
+                <Camera className="w-4 h-4 text-neutral-600" />
+                Change Profile Photo
+              </h3>
+              <button 
+                onClick={() => setShowAvatarModal(false)}
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-700 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 flex flex-col gap-4 overflow-y-auto">
+              {/* Drag & Drop uploader area conforming to Guidelines */}
+              <div 
+                onDragEnter={handleDrag}
+                onDragOver={handleDrag}
+                onDragLeave={handleDrag}
+                onDrop={handleAvatarDrop}
+                className={`border-2 border-dashed rounded-xl p-6 text-center transition-all cursor-pointer ${
+                  dragActive 
+                    ? 'border-neutral-900 bg-neutral-50/50' 
+                    : 'border-neutral-200 hover:border-neutral-400'
+                }`}
+              >
+                <input
+                  id="avatar-file-input"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files[0]) {
+                      handleAvatarFile(e.target.files[0]);
+                    }
+                  }}
+                  className="hidden"
+                />
+                <label htmlFor="avatar-file-input" className="cursor-pointer flex flex-col items-center justify-center gap-1.5 focus:outline-none">
+                  <UploadCloud className="w-8 h-8 text-neutral-400 animate-pulse" />
+                  <span className="font-sans text-xs font-semibold text-neutral-900">Drag profile picture here or click to browse</span>
+                  <span className="font-mono text-[9px] text-neutral-400">Supports JPG, PNG, GIF, WebP (automatic base64 storage)</span>
+                </label>
+              </div>
+
+              {/* Presets Grid */}
+              <div className="flex flex-col gap-2">
+                <span className="font-mono text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Or select classic builder avatars</span>
+                <div className="grid grid-cols-4 gap-2">
+                  {AVATAR_PRESETS.map((preset, index) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setEditedAvatar(preset);
+                        setIsEditing(true);
+                        setShowAvatarModal(false);
+                      }}
+                      className="relative rounded-full overflow-hidden w-full aspect-square border-2 border-neutral-100 hover:border-black transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                    >
+                      <img src={preset} alt={`avatar preset ${index}`} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Direct Input */}
+              <div className="flex flex-col gap-1.5 mt-2">
+                <span className="font-mono text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Or paste online image URL</span>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="https://images.unsplash.com/your-photo..."
+                    value={editedAvatar}
+                    onChange={(e) => setEditedAvatar(e.target.value)}
+                    className="flex-grow bg-neutral-50 p-2 rounded-xl border border-neutral-200 focus:border-neutral-400 focus:outline-none text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditing(true);
+                      setShowAvatarModal(false);
+                    }}
+                    className="bg-black hover:bg-neutral-800 text-white font-sans text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 🔮 CUSTOM INTERACTIVE BANNER MODAL */}
+      {showBannerModal && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowBannerModal(false)}
+        >
+          <div 
+            className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-xl border border-neutral-100 flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-150">
+              <h3 className="font-display font-bold text-sm text-neutral-900 uppercase tracking-wide flex items-center gap-2">
+                <Camera className="w-4 h-4 text-neutral-600" />
+                Change Banner Wallpaper
+              </h3>
+              <button 
+                onClick={() => setShowBannerModal(false)}
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-700 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 flex flex-col gap-4 overflow-y-auto">
+              {/* Drag & Drop uploader area conforming to Guidelines */}
+              <div 
+                onDragEnter={handleDrag}
+                onDragOver={handleDrag}
+                onDragLeave={handleDrag}
+                onDrop={handleBannerDrop}
+                className={`border-2 border-dashed rounded-xl p-6 text-center transition-all cursor-pointer ${
+                  dragActive 
+                    ? 'border-neutral-900 bg-neutral-50/50' 
+                    : 'border-neutral-200 hover:border-neutral-400'
+                }`}
+              >
+                <input
+                  id="banner-file-input"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files[0]) {
+                      handleBannerFile(e.target.files[0]);
+                    }
+                  }}
+                  className="hidden"
+                />
+                <label htmlFor="banner-file-input" className="cursor-pointer flex flex-col items-center justify-center gap-1.5 focus:outline-none">
+                  <UploadCloud className="w-8 h-8 text-neutral-400 animate-pulse" />
+                  <span className="font-sans text-xs font-semibold text-neutral-900">Drag banner image here or click to browse</span>
+                  <span className="font-mono text-[9px] text-neutral-400">Supports JPG, PNG, GIF, WebP (automatic base64 storage)</span>
+                </label>
+              </div>
+
+              {/* Presets Grid */}
+              <div className="flex flex-col gap-2">
+                <span className="font-mono text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Or select aesthetic banner presets</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {BANNER_PRESETS.map((preset, index) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setEditedBanner(preset);
+                        setIsEditing(true);
+                        setShowBannerModal(false);
+                      }}
+                      className="relative rounded-lg overflow-hidden w-full h-12 border border-neutral-150 hover:border-black transition-all hover:scale-103 active:scale-97 cursor-pointer"
+                    >
+                      <img src={preset} alt={`banner preset ${index}`} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Direct Input */}
+              <div className="flex flex-col gap-1.5 mt-2">
+                <span className="font-mono text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Or paste online image URL</span>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="https://images.unsplash.com/your-wallpaper..."
+                    value={editedBanner}
+                    onChange={(e) => setEditedBanner(e.target.value)}
+                    className="flex-grow bg-neutral-50 p-2 rounded-xl border border-neutral-200 focus:border-neutral-400 focus:outline-none text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditing(true);
+                      setShowBannerModal(false);
+                    }}
+                    className="bg-black hover:bg-neutral-800 text-white font-sans text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -149,13 +149,7 @@ export default function RightSidebar({
                         className="w-9 h-9 rounded-full object-cover border border-neutral-200 group-hover:scale-105 transition-transform"
                         referrerPolicy="no-referrer"
                       />
-                      <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 border border-white rounded-full ${
-                        user.isActive || user.activeStatus === 'active'
-                          ? 'bg-green-500 animate-pulse'
-                          : user.activeStatus === 'away'
-                            ? 'bg-amber-400'
-                            : 'bg-neutral-300'
-                      }`}></span>
+
                     </div>
                     <div className="flex flex-col min-w-0 pr-1">
                       <span className="font-sans text-xs font-bold text-neutral-900 truncate flex items-center gap-0.5 group-hover:underline">

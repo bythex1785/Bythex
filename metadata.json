@@ -1,6 +1,6 @@
 {
   "name": "bythex",
   "description": "A premium minimal social media network for sharing thoughts, ideas, and media.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

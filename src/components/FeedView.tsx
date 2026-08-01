@@ -4,24 +4,27 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { Post, User } from '../types';
+import { Post, User, Story } from '../types';
 import PostCard from './PostCard';
 import StoriesBar from './StoriesBar';
-import { PenSquare, Sparkles, Filter, X, Image as ImageIcon, Link as LinkIcon, Send, Clock, Sliders, Globe, Users, ChevronDown, ChevronUp } from 'lucide-react';
+import { PenSquare, Sparkles, Filter, X, Image as ImageIcon, Link as LinkIcon, Send, Clock, Sliders, Globe, Users, ChevronDown, ChevronUp, Settings, Video } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface FeedViewProps {
   posts: Post[];
+  stories: Story[];
   currentUser: User;
   followingIds: string[];
   onLike: (postId: string) => void;
   onRepost: (postId: string) => void;
   onBookmark: (postId: string) => void;
   onAddComment: (postId: string, content: string) => void;
-  onPublishPost: (content: string, imageUrl: string | undefined, tagsList: string[]) => void;
+  onPublishPost: (content: string, imageUrl: string | undefined, videoUrl: string | undefined, tagsList: string[], isOnline?: boolean, broadcastInfo?: string) => void;
   activeFilterTag: string | null;
   onClearFilter: () => void;
   onViewProfile?: (userId: string) => void;
+  onViewStory: (story: Story) => void;
+  onAddStory: (file: File) => void;
   onStartMessage?: (userId: string) => void;
   onSharePhotoInDM?: (recipientId: string, imageUrl: string, messageText: string) => void;
 }
@@ -35,6 +38,7 @@ const PRESET_ART_IMGS = [
 
 export default function FeedView({
   posts,
+  stories,
   currentUser,
   followingIds = [],
   onLike,
@@ -45,11 +49,15 @@ export default function FeedView({
   activeFilterTag,
   onClearFilter,
   onViewProfile,
+  onViewStory,
+  onAddStory,
   onStartMessage,
   onSharePhotoInDM
 }: FeedViewProps) {
   const [content, setContent] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [showOnlyVideos, setShowOnlyVideos] = useState(false);
   const [feedFilter, setFeedFilter] = useState<'following' | 'all'>('following');
   const [sortMode, setSortMode] = useState<'chrono' | 'engagement'>('chrono');
   const [weights, setWeights] = useState({
@@ -63,6 +71,8 @@ export default function FeedView({
   const [tagsInput, setTagsInput] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const [draggedFileName, setDraggedFileName] = useState('');
+  const [isOnline, setIsOnline] = useState(true);
+  const [broadcastInfo, setBroadcastInfo] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -74,31 +84,38 @@ export default function FeedView({
     setIsDragOver(false);
   };
 
+  const processFile = (file: File) => {
+    if (file && (file.type.startsWith('image/') || file.type.startsWith('video/'))) {
+      const isVideo = file.type.startsWith('video/');
+      const mediaUrl = URL.createObjectURL(file);
+      if (isVideo) {
+        setVideoUrl(mediaUrl);
+      } else {
+        setImageUrl(mediaUrl);
+      }
+      setDraggedFileName(file.name);
+    }
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
-      const file = files[0];
-      setDraggedFileName(file.name);
-      // Generate object URL for preview purposes
-      const url = URL.createObjectURL(file);
-      setImageUrl(url);
+      processFile(files[0]);
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0) {
-      const file = files[0];
-      setDraggedFileName(file.name);
-      const url = URL.createObjectURL(file);
-      setImageUrl(url);
+      processFile(files[0]);
     }
   };
 
   const selectPresetArt = (url: string) => {
     setImageUrl(url);
+    setVideoUrl('');
     setDraggedFileName('Selected geometric abstract art');
   };
 
@@ -112,13 +129,15 @@ export default function FeedView({
       .map(tag => tag.trim().toLowerCase())
       .filter(tag => tag.length > 0);
 
-    onPublishPost(content, imageUrl || undefined, parsedTags);
+    onPublishPost(content, imageUrl || undefined, videoUrl || undefined, parsedTags, isOnline, broadcastInfo);
     
     // reset form
     setContent('');
     setImageUrl('');
+    setVideoUrl('');
     setTagsInput('');
     setDraggedFileName('');
+    setBroadcastInfo('');
     setIsUrlInputOpen(false);
   };
 
@@ -140,20 +159,27 @@ export default function FeedView({
 
   // Step 1: Filter posts by social follow constraints
   const sourceFiltered = posts.filter(post => {
+    if (!post || !post.user) return false;
     if (feedFilter === 'following') {
       // display posts from users a person follows OR the current user
-      return post.user.id === currentUser.id || followingIds.includes(post.user.id);
+      const authorId = post.user.id;
+      const currentUserId = currentUser?.id;
+      return (authorId && currentUserId && authorId === currentUserId) || (authorId && followingIds.includes(authorId));
     }
     return true; // display all
   });
 
-  // Step 2: Filter by active hashtag filter
+  // Step 2: Filter by active hashtag filter AND video filter
   const hashtagFiltered = activeFilterTag
     ? sourceFiltered.filter(post => post.tags.includes(activeFilterTag.toLowerCase()))
     : sourceFiltered;
 
+  const videoFiltered = showOnlyVideos
+    ? hashtagFiltered.filter(post => !!post.video)
+    : hashtagFiltered;
+
   // Step 3: Sort according to chosen chronological or engagement scoring algorithm
-  const filteredPosts = [...hashtagFiltered].sort((a, b) => {
+  const filteredPosts = [...videoFiltered].sort((a, b) => {
     if (sortMode === 'chrono') {
       // strict chronological order: newest first
       const timeA = a.timestamp || 0;
@@ -175,146 +201,98 @@ export default function FeedView({
       {/* Feed Sticky Header */}
       <header className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-neutral-200 z-10 px-5 py-4 flex items-center justify-between select-none">
         <div className="flex items-center gap-3">
-          {/* Mobile Logo on top-left of viewport */}
+          {/* Logo on top-left of viewport */}
           <div 
-            className="md:hidden flex items-center gap-1.5 cursor-pointer group" 
+            className="flex items-center gap-1.5 cursor-pointer group" 
             onClick={() => {
               document.getElementById('feed-view-root')?.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             title="Scroll to top"
           >
-            <div className="relative w-8 h-8 rounded-lg bg-black text-white flex items-center justify-center font-mono font-black text-sm tracking-tighter shadow-sm overflow-hidden">
-              <span className="z-10 relative text-xs">X</span>
+            <div className="relative w-8 h-8 rounded-lg bg-gradient-to-br from-neutral-900 to-black text-white flex items-center justify-center font-display font-black text-sm tracking-tighter shadow-sm overflow-hidden border border-neutral-700">
+              <span className="z-10 relative text-xs">B</span>
               <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-neutral-800 via-neutral-950 to-neutral-950 opacity-100" />
-              <div className="absolute inset-[1px] rounded-[7px] border border-white/20 pointer-events-none" />
+              <div className="absolute inset-[1px] rounded-[7px] border border-white/10 pointer-events-none" />
             </div>
-            <span className="font-display font-bold text-sm tracking-tight text-neutral-900 group-hover:text-black transition-colors">bythex</span>
+            <span className="font-display font-bold text-sm tracking-tight text-black">bythex</span>
           </div>
-          <span className="md:hidden text-neutral-250 font-light text-neutral-300">|</span>
+          <span className="text-neutral-300 font-light">|</span>
 
           <h1 className="font-display font-medium text-lg text-neutral-900 tracking-tight flex items-center gap-2">
             <Clock className="w-4 h-4 text-neutral-400" />
             Home Timeline
           </h1>
         </div>
-        <div className="flex items-center gap-1 bg-neutral-100 px-2 py-1 rounded-full text-[10px] font-mono font-medium text-neutral-500">
-          <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse inline-block" />
-          Realtime feed sync
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 bg-neutral-100 px-2 py-1 rounded-full text-[10px] font-mono font-medium text-neutral-500">
+            <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse inline-block" />
+            Realtime feed sync
+          </div>
+          <button 
+            title="Video Only"
+            onClick={() => setShowOnlyVideos(!showOnlyVideos)}
+            className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+              showOnlyVideos ? 'text-black bg-neutral-200' : 'text-neutral-500 hover:text-black hover:bg-neutral-100'
+            }`}
+          >
+            <Video className="w-6 h-6" />
+          </button>
+          <button 
+            title="Settings"
+            className="p-1.5 text-neutral-500 hover:text-black hover:bg-neutral-100 rounded-full transition-colors cursor-pointer"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
         </div>
       </header>
 
-      <StoriesBar currentUser={currentUser} onViewProfile={onViewProfile} />
+      <StoriesBar stories={stories} currentUser={currentUser} onViewProfile={onViewProfile} onViewStory={onViewStory} onAddStory={onAddStory} />
 
-      {/* Draft Creator Box */}
-      <div id="feed-composer" className="bg-white p-5 border-b border-neutral-200">
-        <form onSubmit={handleSubmit} className="flex gap-4">
-          <img 
-            src={currentUser.avatar} 
-            alt={currentUser.name} 
-            className="w-11 h-11 rounded-full object-cover border border-neutral-200/50 flex-shrink-0"
-            referrerPolicy="no-referrer"
+      {/* Post Creator */}
+      <div className="bg-white p-5 border-b border-neutral-200">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <textarea
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="What's on your mind?"
+            className="w-full p-3 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent resize-none"
+            rows={2}
           />
-          <div className="flex-grow flex flex-col gap-3">
-            {/* Thought text box */}
-            <textarea
-              id="composer-textarea"
-              placeholder="What creative system are you building today?"
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              rows={3}
-              className="w-full text-sm text-neutral-900 placeholder-neutral-400 focus:outline-none resize-none font-sans py-1 leading-relaxed"
-            />
-
-            {/* Drag & Drop/Click image Uploader */}
-            <div 
-              id="drop-zone-composer"
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
+          <div className="flex justify-end gap-2 items-center">
+            <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-xl p-4.5 text-center transition-all cursor-pointer ${
-                isDragOver ? 'border-black bg-neutral-50 scale-[0.99]' : 'border-neutral-200 hover:border-neutral-300'
-              }`}
+              className="text-neutral-500 hover:text-black p-2"
+              title="Add Media (Photo or Video)"
             >
-              <input 
-                type="file" 
-                ref={fileInputRef}
-                onChange={handleFileChange}
-                accept="image/*"
-                className="hidden"
-              />
-              <div className="flex flex-col items-center gap-1.5">
-                <ImageIcon className="w-5 h-5 text-neutral-400" />
-                <p className="font-sans text-xs font-medium text-neutral-600">
-                  {draggedFileName || 'Upload image (Drag & drop here or click to select)'}
-                </p>
-                <p className="font-mono text-[9px] text-neutral-400 leading-none">
-                  Supports JPEG, PNG, WEBP local media renders
-                </p>
-              </div>
-            </div>
-
-            {/* Mini Art Picker deck (Quick seed beautiful designs!) */}
-            <div className="flex flex-col gap-1.5 mt-1">
-              <span className="font-mono text-[9px] text-neutral-400 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-neutral-400" />
-                Quick Seed Aesthetic Graphics:
-              </span>
-              <div className="flex gap-2">
-                {PRESET_ART_IMGS.map((url, idx) => (
-                  <button
-                    key={url}
-                    type="button"
-                    onClick={() => selectPresetArt(url)}
-                    className={`w-12 h-12 rounded-lg overflow-hidden border transition-all cursor-pointer hover:opacity-90 ${
-                      imageUrl === url ? 'ring-2 ring-black border-transparent' : 'border-neutral-200'
-                    }`}
-                  >
-                    <img src={url} alt={`Preset ${idx}`} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                  </button>
-                ))}
-                {imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => { setImageUrl(''); setDraggedFileName(''); }}
-                    className="w-12 h-12 flex items-center justify-center bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded-lg transition-colors cursor-pointer"
-                    title="Remove Image"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Custom tagging input section */}
-            <div className="flex flex-col gap-1">
-              <input
-                type="text"
-                placeholder="Tags: design, minimalism, code (comma separated)"
-                value={tagsInput}
-                onChange={(e) => setTagsInput(e.target.value)}
-                className="w-full text-[11px] font-mono bg-neutral-50 px-3 py-1.5 rounded-lg border border-neutral-200 focus:border-neutral-400 focus:outline-none"
-              />
-            </div>
-
-            {/* Divider and submission control bar */}
-            <div className="flex justify-between items-center pt-2.5 border-t border-neutral-100">
-              <span className="font-mono text-[10px] text-neutral-400">
-                {content.length}/280 char
-              </span>
-              <button
-                type="submit"
-                id="btn-composer-submit"
-                disabled={!content.trim()}
-                className="flex items-center gap-2 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-40 disabled:hover:bg-neutral-950 text-white font-serif text-xs px-4 py-2 rounded-xl transition-all font-semibold font-sans uppercase tracking-wider cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                Broadcast
-              </button>
-            </div>
+              <ImageIcon className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="text-neutral-500 hover:text-black p-2"
+              title="Add Video"
+            >
+              <Video className="w-5 h-5" />
+            </button>
+            <input 
+              type="file" 
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              accept="image/*,video/*"
+              className="hidden"
+            />
+            <button
+              type="submit"
+              className="bg-black text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-neutral-800 transition-colors"
+            >
+              Publish
+            </button>
           </div>
         </form>
       </div>
+
+
 
       {/* Hashtag filter notice container if active */}
       {activeFilterTag && (
@@ -338,7 +316,7 @@ export default function FeedView({
       <div id="algorithm-controller" className="bg-white border-b border-neutral-200 select-none pb-1">
         
         {/* Core Controls Row */}
-        <div className="px-5 py-3.5 flex flex-col sm:flex-row gap-3.5 items-start sm:items-center justify-between">
+        <div className="px-5 py-3.5 hidden flex-col sm:flex-row gap-3.5 items-start sm:items-center justify-between">
           
           {/* Feed Filter (Source selection) */}
           <div className="flex flex-col gap-1 bg-white">
@@ -557,7 +535,7 @@ export default function FeedView({
 
       </div>
 
-      {/* Standard Post Feed stream component */}
+      {/* Standard Post Feed stream component - Removed posts as requested */}
       <div id="posts-stream" className="p-4 md:p-5 flex flex-col gap-1">
         <AnimatePresence initial={false}>
           {filteredPosts.length > 0 ? (

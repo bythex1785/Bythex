@@ -3,17 +3,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
-import { User, Post, Chat, Notification, ActiveTab, Comment, Message } from './types';
+import React, { useState, useEffect, useCallback } from 'react';
+import { User, Post, Chat, Notification, ActiveTab, Comment, Message, Story, Interaction } from './types';
 import { MOCK_USERS, INITIAL_POSTS, INITIAL_CHATS, INITIAL_NOTIFICATIONS, AUTO_REPLIES } from './data/mockData';
 import Sidebar from './components/Sidebar';
 import RightSidebar from './components/RightSidebar';
 import FeedView from './components/FeedView';
+import { AddStoryModal } from './components/AddStoryModal';
+import { StoryViewer } from './components/StoryViewer';
 import ExploreView from './components/ExploreView';
 import MessagesView from './components/MessagesView';
 import NotificationsView from './components/NotificationsView';
 import ProfileView from './components/ProfileView';
+import { ActivityView } from './components/ActivityView';
 import SignInView from './components/SignInView';
+import PostCard from './components/PostCard';
 
 import { 
   Home, 
@@ -37,44 +41,203 @@ interface Toast {
 export default function App() {
   // 1. Core State with robust LocalStorage loading
   const [currentUser, setCurrentUser] = useState<User>(() => {
-    const saved = localStorage.getItem('bythex_user');
-    return saved ? JSON.parse(saved) : MOCK_USERS.sami;
+    try {
+      const saved = localStorage.getItem('bythex_user');
+      if (saved && saved !== 'undefined' && saved !== 'null') {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && parsed.id) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.error('Error parsing bythex_user:', e);
+    }
+    return MOCK_USERS.sami;
   });
 
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
-    const saved = localStorage.getItem('bythex_logged_in');
-    return saved === 'true';
+    try {
+      const saved = localStorage.getItem('bythex_logged_in');
+      return saved === 'true';
+    } catch (e) {
+      return false;
+    }
   });
 
   const [posts, setPosts] = useState<Post[]>(() => {
-    const saved = localStorage.getItem('bythex_posts');
-    return saved ? JSON.parse(saved) : INITIAL_POSTS;
+    try {
+      const saved = localStorage.getItem('bythex_posts');
+      if (saved && saved !== 'undefined' && saved !== 'null') {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.error('Error parsing bythex_posts:', e);
+    }
+    return INITIAL_POSTS;
   });
 
   const [chats, setChats] = useState<Chat[]>(() => {
-    const saved = localStorage.getItem('bythex_chats');
-    return saved ? JSON.parse(saved) : INITIAL_CHATS;
+    try {
+      const saved = localStorage.getItem('bythex_chats');
+      if (saved && saved !== 'undefined' && saved !== 'null') {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.error('Error parsing bythex_chats:', e);
+    }
+    return INITIAL_CHATS;
   });
 
   const [notifications, setNotifications] = useState<Notification[]>(() => {
-    const saved = localStorage.getItem('bythex_notifications');
-    return saved ? JSON.parse(saved) : INITIAL_NOTIFICATIONS;
+    try {
+      const saved = localStorage.getItem('bythex_notifications');
+      if (saved && saved !== 'undefined' && saved !== 'null') {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.error('Error parsing bythex_notifications:', e);
+    }
+    return INITIAL_NOTIFICATIONS;
   });
 
   const [followingIds, setFollowingIds] = useState<string[]>(() => {
-    const saved = localStorage.getItem('bythex_following');
-    return saved ? JSON.parse(saved) : [MOCK_USERS.amelia_codes.id, MOCK_USERS.bythex_concierge.id];
+    try {
+      const saved = localStorage.getItem('bythex_following');
+      if (saved && saved !== 'undefined' && saved !== 'null') {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.error('Error parsing bythex_following:', e);
+    }
+    return [MOCK_USERS.amelia_codes?.id, MOCK_USERS.bythex_concierge?.id].filter(Boolean) as string[];
   });
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    const saved = localStorage.getItem('bythex_active_tab');
-    return (saved as ActiveTab) || 'home';
+  const [activeTab, setActiveTab ] = useState<ActiveTab>(() => {
+    try {
+      const saved = localStorage.getItem('bythex_active_tab');
+      return (saved as ActiveTab) || 'home';
+    } catch (e) {
+      return 'home';
+    }
   });
 
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeFilterTag, setActiveFilterTag] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [typingChats, setTypingChats] = useState<Record<string, boolean>>({});
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('bythex_dark_mode');
+      return saved === 'true';
+    } catch (e) {
+      return false;
+    }
+  });
+
+  const [activeStory, setActiveStory] = useState<Story | null>(null);
+  const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
+  const [selectedStoryFile, setSelectedStoryFile] = useState<File | null>(null);
+  const [activityLog, setActivityLog] = useState<Interaction[]>([]);
+
+  const logInteraction = (type: 'like' | 'repost', post: Post) => {
+    const newInteraction: Interaction = {
+      id: `int_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      type,
+      post,
+      createdAt: Date.now()
+    };
+    setActivityLog(prev => [newInteraction, ...prev]);
+  };
+
+  const handleNextStory = () => {
+    if (!activeStory) return;
+    const currentIndex = stories.findIndex(s => s.id === activeStory.id);
+    const nextIndex = (currentIndex + 1) % stories.length;
+    setActiveStory(stories[nextIndex]);
+  };
+
+  const handlePrevStory = () => {
+    if (!activeStory) return;
+    const currentIndex = stories.findIndex(s => s.id === activeStory.id);
+    const prevIndex = (currentIndex - 1 + stories.length) % stories.length;
+    setActiveStory(stories[prevIndex]);
+  };
+
+  const handleStoryComment = (storyId: string, content: string) => {
+    setStories(prevStories => prevStories.map(story => {
+      if (story.id === storyId) {
+        return {
+          ...story,
+          comments: [...(story.comments || []), {
+            id: `comment_${Date.now()}`,
+            postId: storyId,
+            user: currentUser,
+            content,
+            createdAt: new Date().toISOString(),
+            likesCount: 0
+          }]
+        };
+      }
+      return story;
+    }));
+    // Also update activeStory if it's the one being commented on
+    if (activeStory && activeStory.id === storyId) {
+      setActiveStory(prev => prev ? {
+        ...prev,
+        comments: [...(prev.comments || []), {
+          id: `comment_${Date.now()}`,
+          postId: storyId,
+          user: currentUser,
+          content,
+          createdAt: new Date().toISOString(),
+          likesCount: 0
+        }]
+      } : null);
+    }
+  };
+
+  const [stories, setStories] = useState<Story[]>([
+    { id: 's1', user: MOCK_USERS.amelia_codes, image: 'https://i.pravatar.cc/150?u=amelia', createdAt: '1h ago' },
+    { id: 's2', user: MOCK_USERS.ethan_flux, image: 'https://i.pravatar.cc/150?u=ethan', createdAt: '2h ago' },
+    { id: 's3', user: MOCK_USERS.bythex_concierge, image: 'https://i.pravatar.cc/150?u=bythex', createdAt: '3h ago' },
+  ]);
+
+  const handleAddStory = (file: File) => {
+    setSelectedStoryFile(file);
+    setIsStoryModalOpen(true);
+  };
+
+  const handlePublishStory = (file: File, caption: string, trimStart?: number, trimEnd?: number, music?: string) => {
+    const isVideo = file.type.startsWith('video/');
+    const newStory: Story = {
+      id: `s${Date.now()}`,
+      user: currentUser,
+      image: isVideo ? undefined : URL.createObjectURL(file),
+      video: isVideo ? URL.createObjectURL(file) : undefined,
+      caption,
+      createdAt: 'Just now',
+      trimStart,
+      trimEnd,
+      music
+    };
+    setStories(prev => [newStory, ...prev]);
+    triggerToast('Added new story!', 'success');
+  };
+
+  useEffect(() => {
+    localStorage.setItem('bythex_dark_mode', darkMode.toString());
+    if (darkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [darkMode]);
+
+  const toggleDarkMode = () => setDarkMode(prev => !prev);
 
   // 2. Synchronize States with LocalStorage
   useEffect(() => {
@@ -120,6 +283,7 @@ export default function App() {
           
           if (nextLiked) {
             triggerToast('Added to your favorite thoughts index', 'heart');
+            logInteraction('like', post);
             // Randomly trigger notification simulation
             if (post.user.username !== currentUser.username) {
               setTimeout(() => {
@@ -186,6 +350,7 @@ export default function App() {
       );
 
       setPosts((prev) => [newRepostPost, ...prev]);
+      logInteraction('repost', originalPost);
       triggerToast('Broadcasted repost to your profile stream');
 
       // Bot follow back / mention
@@ -244,23 +409,30 @@ export default function App() {
     triggerToast('Reply broadcasted on thread');
   };
 
-  const handlePublishPost = (content: string, image: string | undefined, tagsList: string[]) => {
+  const handlePublishPost = (content: string, image: string | undefined, video: string | undefined, tagsList: string[], isOnline?: boolean, broadcastInfo?: string) => {
     const newPost: Post = {
       id: `post_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
       user: currentUser,
       content,
       image,
+      video,
       createdAt: 'Just now',
       likesCount: 0,
       repostsCount: 0,
       repliesCount: 0,
       tags: tagsList,
       comments: [],
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      isOnline: isOnline === undefined ? true : isOnline,
+      broadcastInfo: broadcastInfo
     };
 
     setPosts((prev) => [newPost, ...prev]);
-    triggerToast('Post published to bythex stream!');
+    if (isOnline === false) {
+      triggerToast('Post draft archived locally inside sandbox Mode', 'success');
+    } else {
+      triggerToast('Post published as an Active Online Broadcast!', 'success');
+    }
 
     // Check if user tagged any preseeded bot or generic hashtags
     const hasTagAmelia = content.includes('@amelia_codes') || tagsList.includes('design') || tagsList.includes('ui');
@@ -315,6 +487,25 @@ export default function App() {
         return chat;
       })
     );
+  };
+
+  const handleReactToStory = (user: User, emoji: string) => {
+    const existingChat = chats.find((c) => c.user.id === user.id);
+    let chatId = existingChat?.id;
+    
+    if (!chatId) {
+      chatId = `chat_${user.id}_${Date.now()}`;
+      const newChat: Chat = {
+        id: chatId,
+        user: user,
+        messages: [],
+        unreadCount: 0
+      };
+      setChats((prev) => [newChat, ...prev]);
+    }
+    
+    handleSendMessage(chatId, emoji);
+    triggerToast(`Reacted with ${emoji} to ${user.name}`);
   };
 
   const handleSharePhotoInDM = (recipientId: string, imageUrl: string, messageText: string) => {
@@ -450,7 +641,58 @@ export default function App() {
   // 7. Profile Updates
   const handleUpdateUser = (updatedUser: User) => {
     setCurrentUser(updatedUser);
-    triggerToast('Profile layout committed successfully', 'success');
+    try {
+      localStorage.setItem('bythex_user', JSON.stringify(updatedUser));
+    } catch (e) {
+      console.error('Error saving updated user:', e);
+    }
+    
+    // Propagate the profile updates to any broadcast posts made by this user in state
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (!p) return p;
+        const updatedPost = { ...p };
+        if (p.user?.id === updatedUser.id) {
+          updatedPost.user = { ...p.user, ...updatedUser };
+        }
+        if (p.originalAuthor?.id === updatedUser.id) {
+          updatedPost.originalAuthor = { ...p.originalAuthor, ...updatedUser };
+        }
+        return updatedPost;
+      })
+    );
+
+    // Propagate the profile updates to active DM chat lists to sync avatars
+    setChats((prev) =>
+      prev.map((c) => {
+        if (c && c.user && c.user.id === updatedUser.id) {
+          return { ...c, user: { ...c.user, ...updatedUser } };
+        }
+        return c;
+      })
+    );
+
+    triggerToast('Profile dynamics committed successfully', 'success');
+  };
+
+  const handleRemoveMessagePhoto = (chatId: string, messageId: string) => {
+    setChats((prevChats) =>
+      prevChats.map((chat) => {
+        if (chat.id === chatId) {
+          return {
+            ...chat,
+            messages: chat.messages.map((m) => {
+              if (m.id === messageId) {
+                return { ...m, image: undefined };
+              }
+              return m;
+            })
+          };
+        }
+        return chat;
+      })
+    );
+    triggerToast('Shared attachment removed instantly', 'success');
   };
 
   // 8. Mark notification lists as read
@@ -559,13 +801,14 @@ export default function App() {
 
   // Find viewed user object
   const viewedUser = (() => {
+    if (!currentUser) return MOCK_USERS.sami;
     if (!profileUserId || profileUserId === currentUser.id) return currentUser;
     // Check in MOCK_USERS
-    const mockUser = Object.values(MOCK_USERS).find((u) => u.id === profileUserId);
+    const mockUser = Object.values(MOCK_USERS).find((u) => u?.id === profileUserId);
     if (mockUser) return mockUser;
     // Check in posts
-    const postUser = posts.find((p) => p.user.id === profileUserId || p.originalAuthor?.id === profileUserId);
-    if (postUser) return postUser.originalAuthor?.id === profileUserId ? postUser.originalAuthor : postUser.user;
+    const postUser = posts.find((p) => p?.user?.id === profileUserId || p?.originalAuthor?.id === profileUserId);
+    if (postUser) return postUser.originalAuthor?.id === profileUserId ? (postUser.originalAuthor || MOCK_USERS.sami) : (postUser.user || MOCK_USERS.sami);
     return currentUser;
   })();
 
@@ -573,11 +816,11 @@ export default function App() {
   const bookmarkedPosts = posts.filter((p) => p.isBookmarked);
 
   // Filter my posts (posts made by the profile user)
-  const myPosts = posts.filter((p) => p.user.id === viewedUser.id);
+  const myPosts = posts.filter((p) => p?.user?.id === viewedUser?.id);
 
   // Suggestions for right sidebar
   const followSuggestions = Object.values(MOCK_USERS).filter(
-    (u) => u.id !== currentUser.id
+    (u) => u?.id && currentUser?.id && u.id !== currentUser.id
   );
 
   const trendingTags = ['design', 'minimalism', 'art', 'bythex'];
@@ -592,6 +835,23 @@ export default function App() {
 
   return (
     <div id="bythex-application" className="min-h-screen bg-neutral-50/40 text-neutral-900 font-sans pb-12 overflow-x-hidden">
+      {activeStory && (
+        <StoryViewer 
+          story={activeStory} 
+          onClose={() => setActiveStory(null)} 
+          onNext={handleNextStory}
+          onPrev={handlePrevStory}
+          onReact={handleReactToStory}
+        />
+      )}
+
+      {isStoryModalOpen && selectedStoryFile && (
+        <AddStoryModal
+          imageFile={selectedStoryFile}
+          onClose={() => setIsStoryModalOpen(false)}
+          onPublish={handlePublishStory}
+        />
+      )}
       
       {/* Dynamic Toast Popups Portal */}
       <div id="toast-portal" className="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5 max-w-sm">
@@ -649,12 +909,8 @@ export default function App() {
                 currentUser={currentUser}
                 unreadMessagesCount={unreadMessagesCount}
                 unreadNotificationsCount={unreadNotificationsCount}
-                onComposeClick={() => {
-                  setActiveTab('home');
-                  setTimeout(() => {
-                    document.getElementById('composer-textarea')?.focus();
-                  }, 120);
-                }}
+                darkMode={darkMode}
+                toggleDarkMode={toggleDarkMode}
                 onLogout={handleLogout}
                 isCompact={activeTab === 'messages'}
               />
@@ -669,6 +925,7 @@ export default function App() {
               {activeTab === 'home' && (
                 <FeedView 
                   posts={posts}
+                  stories={stories}
                   currentUser={currentUser}
                   followingIds={followingIds}
                   onLike={handleLike}
@@ -679,6 +936,8 @@ export default function App() {
                   activeFilterTag={activeFilterTag}
                   onClearFilter={() => setActiveFilterTag(null)}
                   onViewProfile={handleViewProfile}
+                  onViewStory={setActiveStory}
+                  onAddStory={handleAddStory}
                   onStartMessage={handleStartMessage}
                   onSharePhotoInDM={handleSharePhotoInDM}
                 />
@@ -707,6 +966,12 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'activity' && (
+                <ActivityView 
+                  interactions={activityLog}
+                />
+              )}
+
               {activeTab === 'messages' && (
                 <MessagesView 
                   chats={chats}
@@ -722,6 +987,8 @@ export default function App() {
                   currentUser={currentUser}
                   onStartNewChat={handleStartMessage}
                   typingChats={typingChats}
+                  onExitMessages={() => setActiveTab('home')}
+                  onRemoveMessagePhoto={handleRemoveMessagePhoto}
                 />
               )}
 
@@ -736,23 +1003,18 @@ export default function App() {
                   <div className="p-4 md:p-5 flex flex-col gap-1">
                     {bookmarkedPosts.length > 0 ? (
                       bookmarkedPosts.map((post) => (
-                        <div key={post.id}>
-                          <FeedView
-                            posts={[post]}
-                            currentUser={currentUser}
-                            followingIds={followingIds}
-                            onLike={handleLike}
-                            onRepost={handleRepost}
-                            onBookmark={handleBookmark}
-                            onAddComment={handleAddComment}
-                            onPublishPost={handlePublishPost}
-                            activeFilterTag={null}
-                            onClearFilter={() => {}}
-                            onViewProfile={handleViewProfile}
-                            onStartMessage={handleStartMessage}
-                            onSharePhotoInDM={handleSharePhotoInDM}
-                          />
-                        </div>
+                        <PostCard
+                          key={post.id}
+                          post={post}
+                          onLike={handleLike}
+                          onRepost={handleRepost}
+                          onBookmark={handleBookmark}
+                          onAddComment={handleAddComment}
+                          currentUserImage={currentUser.avatar}
+                          onViewProfile={handleViewProfile}
+                          onStartMessage={handleStartMessage}
+                          onSharePhotoInDM={handleSharePhotoInDM}
+                        />
                       ))
                     ) : (
                       <div className="text-center py-16 bg-white border border-neutral-200 rounded-2xl select-none">
@@ -775,6 +1037,7 @@ export default function App() {
                   onRepost={handleRepost}
                   onBookmark={handleBookmark}
                   onAddComment={handleAddComment}
+                  onPublishPost={handlePublishPost}
                   isFollowing={followingIds.includes(viewedUser.id)}
                   onToggleFollow={(userId) => {
                     if (followingIds.includes(userId)) {

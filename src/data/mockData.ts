@@ -20,8 +20,7 @@ export const MOCK_USERS: Record<string, User> = {
     followingCount: 482,
     isVerified: true,
     joinedDate: 'May 2026',
-    isActive: true,
-    activeStatus: 'active'
+    isActive: true
   },
   amelia_codes: {
     id: 'user_amelia',
@@ -36,8 +35,7 @@ export const MOCK_USERS: Record<string, User> = {
     followingCount: 312,
     isVerified: true,
     joinedDate: 'January 2026',
-    isActive: true,
-    activeStatus: 'active'
+    isActive: true
   },
   ethan_flux: {
     id: 'user_ethan',
@@ -52,8 +50,7 @@ export const MOCK_USERS: Record<string, User> = {
     followingCount: 512,
     isVerified: false,
     joinedDate: 'March 2026',
-    isActive: false,
-    activeStatus: 'away'
+    isActive: false
   },
   bythex_concierge: {
     id: 'user_bythex',
@@ -68,8 +65,7 @@ export const MOCK_USERS: Record<string, User> = {
     followingCount: 1,
     isVerified: true,
     joinedDate: 'December 2025',
-    isActive: true,
-    activeStatus: 'active'
+    isActive: true
   }
 };
 

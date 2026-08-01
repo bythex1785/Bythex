@@ -1,23 +1,30 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
 export interface User {
   id: string;
-  username: string; // e.g. "amelia_codes"
-  name: string;     // e.g. "Amelia Chen"
-  avatar: string;   // avatar URL or placeholder SVG representation
-  banner: string;   // profile banner image URL
-  bio: string;      // biography
-  website?: string; // external site
-  location?: string;
-  followersCount: number;
-  followingCount: number;
+  name: string;
+  username: string;
+  avatar: string;
   isVerified: boolean;
-  joinedDate: string;
-  isActive?: boolean; // active status flag
-  activeStatus?: 'active' | 'away' | 'offline'; // optional status text/mode
+  isActive?: string | boolean;
+  bio?: string;
+  location?: string;
+  website?: string;
+  banner?: string;
+  joinedDate?: string;
+  followingCount: number;
+  followersCount: number;
+}
+
+export interface Story {
+  id: string;
+  user: User;
+  image?: string;
+  video?: string;
+  caption?: string;
+  createdAt: string;
+  trimStart?: number;
+  trimEnd?: number;
+  music?: string;
+  comments?: Comment[];
 }
 
 export interface Comment {
@@ -27,25 +34,53 @@ export interface Comment {
   content: string;
   createdAt: string;
   likesCount: number;
-  hasLiked?: boolean;
 }
 
 export interface Post {
   id: string;
   user: User;
   content: string;
-  image?: string;
-  createdAt: string;
   likesCount: number;
   repostsCount: number;
   repliesCount: number;
+  timestamp: number;
+  tags: string[];
+  comments: Comment[];
   isLiked?: boolean;
   isReposted?: boolean;
   isBookmarked?: boolean;
-  tags: string[];
-  comments: Comment[];
-  originalAuthor?: User; // if it's a repost, keep track of who did it or original
-  timestamp?: number; // epoch timestamp for sorting and decay calculations
+  isOnline?: boolean;
+  broadcastInfo?: string;
+  image?: string;
+  video?: string;
+  originalAuthor?: User;
+  createdAt: string;
+}
+
+export interface Notification {
+  id: string;
+  fromUser: User;
+  type: 'like' | 'repost' | 'comment' | 'follow' | 'reply' | 'mention';
+  post?: Post;
+  targetPostId?: string;
+  targetPostContent?: string;
+  targetCommentContent?: string;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface Interaction {
+  id: string;
+  type: 'like' | 'repost';
+  post: Post;
+  createdAt: number;
+}
+
+export interface Chat {
+  id: string;
+  user: User;
+  messages: Message[];
+  unreadCount: number;
 }
 
 export interface Message {
@@ -58,22 +93,4 @@ export interface Message {
   image?: string;
 }
 
-export interface Chat {
-  id: string;
-  user: User;
-  messages: Message[];
-  unreadCount: number;
-}
-
-export interface Notification {
-  id: string;
-  type: 'like' | 'repost' | 'reply' | 'follow' | 'mention';
-  fromUser: User;
-  targetPostId?: string;
-  targetPostContent?: string;
-  targetCommentContent?: string;
-  createdAt: string;
-  isRead: boolean;
-}
-
-export type ActiveTab = 'home' | 'explore' | 'notifications' | 'messages' | 'bookmarks' | 'profile';
+export type ActiveTab = 'home' | 'explore' | 'notifications' | 'messages' | 'profile' | 'bookmarks' | 'activity';

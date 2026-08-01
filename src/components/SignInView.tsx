@@ -145,9 +145,14 @@ export default function SignInView({ onSignInSuccess }: SignInViewProps) {
         
         // Save customized dynamic mock users list in local storage for login persistence
         const existingUsersJson = localStorage.getItem('bythex_custom_users_list');
-        const customUsersList: Record<string, User & { password?: string, mobile?: string, dob?: string }> = existingUsersJson 
-          ? JSON.parse(existingUsersJson) 
-          : {};
+        let customUsersList: Record<string, User & { password?: string, mobile?: string, dob?: string }> = {};
+        try {
+          if (existingUsersJson && existingUsersJson !== 'undefined' && existingUsersJson !== 'null') {
+            customUsersList = JSON.parse(existingUsersJson);
+          }
+        } catch (e) {
+          console.error("Error parsing bythex_custom_users_list", e);
+        }
 
         // Check if username already exists in default list or custom list
         const usernameExists = Object.values(MOCK_USERS).some(u => u.username === cleanedUsername) || 
@@ -173,7 +178,6 @@ export default function SignInView({ onSignInSuccess }: SignInViewProps) {
           isVerified: false,
           joinedDate: 'Just now',
           isActive: true,
-          activeStatus: 'active',
           mobile: fullMobile,
           password: password,
           dob: bdayString
@@ -191,9 +195,14 @@ export default function SignInView({ onSignInSuccess }: SignInViewProps) {
       } else {
         // Logging in
         const existingUsersJson = localStorage.getItem('bythex_custom_users_list');
-        const customUsersList: Record<string, User & { password?: string, mobile?: string }> = existingUsersJson 
-          ? JSON.parse(existingUsersJson) 
-          : {};
+        let customUsersList: Record<string, User & { password?: string, mobile?: string }> = {};
+        try {
+          if (existingUsersJson && existingUsersJson !== 'undefined' && existingUsersJson !== 'null') {
+            customUsersList = JSON.parse(existingUsersJson);
+          }
+        } catch (e) {
+          console.error("Error parsing bythex_custom_users_list for login", e);
+        }
 
         // Find match in Custom Registered list or check Default demo numbers
         let matchedUser: User | null = null;
