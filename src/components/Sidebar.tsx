@@ -4,9 +4,11 @@
  */
 
 import React from 'react';
-import { Home, Search, Bell, Mail, Bookmark, User, PenSquare, Eye, LogOut, Moon, Sun, History } from 'lucide-react';
+import { Home, Search, Bell, Mail, Bookmark, User, PenSquare, Eye, LogOut, Moon, Sun, History, Play, Tv, Settings, Wifi, Wallet, Sparkles, BarChart3 } from 'lucide-react';
 import { ActiveTab, User as UserType } from '../types';
 import { motion } from 'motion/react';
+import { AppLogo } from './AppLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -18,6 +20,11 @@ interface SidebarProps {
   toggleDarkMode: () => void;
   onLogout?: () => void;
   isCompact?: boolean;
+  onOpenSettings?: () => void;
+  onOpenMpesaBundles?: () => void;
+  onOpenSendMoney?: () => void;
+  isFreeMode?: boolean;
+  onToggleFreeMode?: () => void;
 }
 
 export default function Sidebar({
@@ -29,41 +36,35 @@ export default function Sidebar({
   darkMode,
   toggleDarkMode,
   onLogout,
-  isCompact = false
+  isCompact = false,
+  onOpenSettings,
+  onOpenMpesaBundles,
+  onOpenSendMoney,
+  isFreeMode,
+  onToggleFreeMode
 }: SidebarProps) {
   
   const navItems = [
     { id: 'tab-home', tab: 'home' as ActiveTab, label: 'Home', icon: Home, badge: 0 },
     { id: 'tab-explore', tab: 'explore' as ActiveTab, label: 'Explore', icon: Search, badge: 0 },
+    { id: 'tab-watch', tab: 'watch' as ActiveTab, label: 'Watch', icon: Tv, badge: 0 },
     { id: 'tab-notifications', tab: 'notifications' as ActiveTab, label: 'Notifications', icon: Bell, badge: unreadNotificationsCount },
     { id: 'tab-activity', tab: 'activity' as ActiveTab, label: 'Activity', icon: History, badge: 0 },
+    { id: 'tab-analytics', tab: 'analytics' as ActiveTab, label: 'Analytics', icon: BarChart3, badge: 0 },
     { id: 'tab-messages', tab: 'messages' as ActiveTab, label: 'Messages', icon: Mail, badge: unreadMessagesCount },
     { id: 'tab-bookmarks', tab: 'bookmarks' as ActiveTab, label: 'Bookmarks', icon: Bookmark, badge: 0 },
     { id: 'tab-profile', tab: 'profile' as ActiveTab, label: 'Profile', icon: User, badge: 0 }
   ];
 
   return (
-    <aside id="main-sidebar" className={`flex flex-col h-screen sticky top-0 bg-white justify-between select-none border-r border-neutral-200 transition-all duration-300 ${
+    <aside id="main-sidebar" className={`flex flex-col h-screen sticky top-0 bg-white justify-between select-none transition-all duration-300 ${
       isCompact ? 'col-span-1 w-20 px-2.5 py-6 items-center' : 'col-span-3 px-4 py-6 justify-between'
     }`}>
       {/* Top Section */}
       <div className={`flex flex-col ${isCompact ? 'items-center gap-6 w-full' : 'gap-8'}`}>
         {/* Brand Logo */}
-        <div id="sidebar-logo-container" className={`flex items-center cursor-pointer group ${isCompact ? 'justify-center w-10 px-0' : 'gap-3 px-3'}`} onClick={() => setActiveTab('home')}>
-          <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-neutral-900 to-black text-white flex items-center justify-center font-display font-black text-xl tracking-tighter shadow-sm overflow-hidden group-hover:scale-105 transition-transform flex-shrink-0 border border-neutral-700">
-            <span className="z-10 relative text-2xl">B</span>
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-neutral-800 via-neutral-950 to-neutral-950 opacity-100" />
-            <div className="absolute inset-[1px] rounded-[10px] border border-white/10 pointer-events-none" />
-          </div>
-          {!isCompact && (
-            <div className="flex flex-col leading-none">
-              <span className="font-display font-bold text-lg tracking-tight text-black flex items-center gap-1">
-                bythex
-                <span className="w-1.5 h-1.5 bg-neutral-950 rounded-full" />
-              </span>
-              <span className="font-mono text-[10px] text-neutral-500 tracking-wider uppercase font-semibold">System</span>
-            </div>
-          )}
+        <div id="sidebar-logo-container" className={`flex items-center cursor-pointer group ${isCompact ? 'justify-center w-10 px-0' : 'px-1'}`} onClick={() => setActiveTab('home')} title="Bythex Home">
+          <AppLogo variant={isCompact ? 'icon' : 'full'} size="md" />
         </div>
 
         {/* Navigation Items */}
@@ -73,53 +74,131 @@ export default function Sidebar({
             const Icon = item.icon;
             
             return (
-              <button
-                key={item.tab}
-                id={item.id}
-                onClick={() => setActiveTab(item.tab)}
-                className={`relative flex items-center transition-all duration-200 cursor-pointer ${
-                  isCompact 
-                    ? 'justify-center w-11 h-11 p-0 rounded-xl' 
-                    : 'justify-between w-full p-3.5 rounded-xl'
-                } ${
-                  isActive 
-                    ? 'bg-neutral-900 text-white font-medium shadow-sm' 
-                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-                }`}
-                title={isCompact ? item.label : undefined}
-              >
-                <div className={`flex items-center ${isCompact ? 'justify-center' : 'gap-3.5'}`}>
-                  <Icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-neutral-500'}`} />
-                  {!isCompact && (
-                    <span className="font-sans text-sm md:text-base tracking-tight font-medium">
-                      {item.label}
-                    </span>
+              <div key={item.tab} className={item.tab === 'watch' && !isCompact ? 'flex items-center gap-1.5 w-full' : 'w-full'}>
+                <button
+                  id={item.id}
+                  onClick={() => setActiveTab(item.tab)}
+                  className={`relative flex items-center transition-all duration-200 cursor-pointer ${
+                    item.tab === 'watch' && !isCompact ? 'flex-1' : ''
+                  } ${
+                    isCompact 
+                      ? 'justify-center w-11 h-11 p-0 rounded-xl' 
+                      : 'justify-between w-full p-3.5 rounded-xl'
+                  } ${
+                    isActive 
+                      ? 'bg-neutral-900 text-white font-medium shadow-sm' 
+                      : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
+                  }`}
+                  title={isCompact ? item.label : undefined}
+                >
+                  <div className={`flex items-center ${isCompact ? 'justify-center' : 'gap-3.5'}`}>
+                    <Icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-neutral-500'}`} />
+                    {!isCompact && (
+                      <span className="font-sans text-sm md:text-base tracking-tight font-medium">
+                        {item.label}
+                      </span>
+                    )}
+                  </div>
+                  
+                  {/* Badge indication */}
+                  {item.badge > 0 && (
+                    isCompact ? (
+                      <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-black border border-white text-[8px] font-mono leading-none text-white font-bold px-1 select-none shadow-xs">
+                        {item.badge}
+                      </span>
+                    ) : (
+                      <span className={`flex items-center justify-center min-w-5 h-5 text-[10px] font-mono font-bold rounded-full px-1.5 ${
+                        isActive ? 'bg-white text-black' : 'bg-neutral-900 text-white'
+                      }`}>
+                        {item.badge}
+                      </span>
+                    )
                   )}
-                </div>
-                
-                {/* Badge indication */}
-                {item.badge > 0 && (
-                  isCompact ? (
-                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-black border border-white text-[8px] font-mono leading-none text-white font-bold px-1 select-none shadow-xs">
-                      {item.badge}
-                    </span>
-                  ) : (
-                    <span className={`flex items-center justify-center min-w-5 h-5 text-[10px] font-mono font-bold rounded-full px-1.5 ${
-                      isActive ? 'bg-white text-black' : 'bg-neutral-900 text-white'
-                    }`}>
-                      {item.badge}
-                    </span>
-                  )
+                  
+                  {isActive && !isCompact && (
+                    <motion.div 
+                      layoutId="active-indicator"
+                      className="absolute left-0 top-1/4 bottom-1/4 w-1 bg-white rounded-r-md"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    />
+                  )}
+                </button>
+                {item.tab === 'watch' && !isCompact && (
+                  <div className="flex gap-1.5 flex-shrink-0">
+                    <button
+                      onClick={() => onOpenSendMoney ? onOpenSendMoney() : alert('Send Money')}
+                      title="Send & Receive Money (M-Pesa / Bank)"
+                      className="p-3.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer border border-emerald-200 bg-emerald-50/40 flex items-center justify-center font-medium gap-1 text-xs"
+                    >
+                      <Wallet className="w-4 h-4" />
+                      <span className="hidden xl:inline">Wallet</span>
+                    </button>
+                    <button
+                      onClick={() => onOpenMpesaBundles ? onOpenMpesaBundles() : alert('M-Pesa Bundles')}
+                      title="Buy Bundles (M-Pesa)"
+                      className="p-3.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer border border-emerald-200 bg-emerald-50/40 flex items-center justify-center font-medium gap-1 text-xs"
+                    >
+                      <Wifi className="w-4 h-4" />
+                      <span className="hidden xl:inline">Bundles</span>
+                    </button>
+                    <button
+                      onClick={() => onToggleFreeMode ? onToggleFreeMode() : alert('Free Mode')}
+                      title="Toggle Free Mode Key"
+                      className={`p-3.5 rounded-xl transition-all cursor-pointer border flex items-center justify-center font-bold gap-1 text-xs ${
+                        isFreeMode
+                          ? 'bg-amber-400 text-neutral-950 border-amber-300 shadow-md animate-pulse'
+                          : 'text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200 bg-amber-50/40'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span className="hidden xl:inline">{isFreeMode ? 'Free: ON' : 'Free Mode'}</span>
+                    </button>
+                    <button
+                      onClick={() => onOpenSettings ? onOpenSettings() : alert('Settings')}
+                      title="Settings"
+                      className="p-3.5 text-neutral-500 hover:text-black hover:bg-neutral-100 rounded-xl transition-colors cursor-pointer border border-neutral-200 flex items-center justify-center"
+                    >
+                      <Settings className="w-5 h-5" />
+                    </button>
+                  </div>
                 )}
-                
-                {isActive && !isCompact && (
-                  <motion.div 
-                    layoutId="active-indicator"
-                    className="absolute left-0 top-1/4 bottom-1/4 w-1 bg-white rounded-r-md"
-                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                  />
+                {item.tab === 'watch' && isCompact && (
+                  <div className="flex flex-col gap-1.5 mt-1.5">
+                    <button
+                      onClick={() => onOpenSendMoney ? onOpenSendMoney() : alert('Send Money')}
+                      title="Send & Receive Money"
+                      className="p-2.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer flex items-center justify-center w-11 border border-emerald-200 bg-emerald-50/40"
+                    >
+                      <Wallet className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => onOpenMpesaBundles ? onOpenMpesaBundles() : alert('M-Pesa Bundles')}
+                      title="Buy Bundles (M-Pesa)"
+                      className="p-2.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer flex items-center justify-center w-11 border border-emerald-200 bg-emerald-50/40"
+                    >
+                      <Wifi className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => onToggleFreeMode ? onToggleFreeMode() : alert('Free Mode')}
+                      title="Toggle Free Mode Key"
+                      className={`p-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center w-11 border ${
+                        isFreeMode
+                          ? 'bg-amber-400 text-neutral-950 border-amber-300 shadow-md animate-pulse'
+                          : 'text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200 bg-amber-50/40'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => onOpenSettings ? onOpenSettings() : alert('Settings')}
+                      title="Settings"
+                      className="p-2.5 text-neutral-500 hover:text-black hover:bg-neutral-100 rounded-xl transition-colors cursor-pointer flex items-center justify-center w-11 border border-neutral-200"
+                    >
+                      <Settings className="w-4 h-4" />
+                    </button>
+                  </div>
                 )}
-              </button>
+              </div>
             );
           })}
         </nav>
@@ -127,6 +206,8 @@ export default function Sidebar({
 
       {/* Bottom Section */}
       <div className={`flex flex-col gap-2 ${isCompact ? 'items-center' : ''}`}>
+        <PWAInstallButton variant={isCompact ? 'compact' : 'sidebar'} className="mb-0.5" />
+
         <button
           onClick={toggleDarkMode}
           className={`flex items-center justify-center p-3 rounded-xl transition-all duration-200 cursor-pointer ${

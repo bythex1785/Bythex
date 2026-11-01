@@ -6,7 +6,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User, Post } from '../types';
 import PostCard from './PostCard';
-import { Calendar, Globe, MapPin, Edit3, Save, X, Sparkles, Check, Mail, LogOut, Camera, UploadCloud, PenSquare, Image as ImageIcon } from 'lucide-react';
+import { Calendar, Globe, MapPin, Edit3, Save, X, Sparkles, Check, Mail, LogOut, Camera, UploadCloud, PenSquare, Image as ImageIcon, Radio, Video, UserPlus, UserCheck, Music } from 'lucide-react';
+import { GoLiveModal } from './GoLiveModal';
+import { ProfessionalDashboardModal } from './ProfessionalDashboardModal';
 import { motion } from 'motion/react';
 
 const AVATAR_PRESETS = [
@@ -40,13 +42,19 @@ interface ProfileViewProps {
   onRepost: (postId: string) => void;
   onBookmark: (postId: string) => void;
   onAddComment: (postId: string, content: string) => void;
-  onPublishPost: (content: string, image: string | undefined, video: string | undefined, tagsList: string[], isOnline?: boolean, broadcastInfo?: string) => void;
+  onUpdatePost: (postId: string, content: string) => void;
+  onPublishPost: (content: string, image: string | undefined, video: string | undefined, tagsList: string[], isOnline?: boolean, broadcastInfo?: string, music?: string, musicSync?: number) => void;
   isFollowing?: boolean;
   onToggleFollow?: (userId: string) => void;
   onStartMessage?: (userId: string) => void;
   onViewProfile?: (userId: string) => void;
   onLogout?: () => void;
   onSharePhotoInDM?: (recipientId: string, imageUrl: string, messageText: string) => void;
+  onTriggerToast?: (message: string, type?: 'success' | 'heart' | 'alert' | 'info') => void;
+  onWatch?: (post: Post) => void;
+  onSubscribeVerification?: () => void;
+  onOpenMpesaBundles?: () => void;
+  onOpenSendMoney?: () => void;
 }
 
 export default function ProfileView({
@@ -58,18 +66,26 @@ export default function ProfileView({
   onRepost,
   onBookmark,
   onAddComment,
+  onUpdatePost,
   onPublishPost,
   isFollowing = false,
   onToggleFollow,
   onStartMessage,
   onViewProfile,
   onLogout,
-  onSharePhotoInDM
+  onSharePhotoInDM,
+  onTriggerToast,
+  onWatch,
+  onSubscribeVerification,
+  onOpenMpesaBundles,
+  onOpenSendMoney
 }: ProfileViewProps) {
   const targetUser = profileUser || currentUser;
   const isOwnProfile = targetUser.id === currentUser.id;
+  const isVerifiedCreator = targetUser.isVerified || targetUser.followersCount >= 1000;
 
   const [isEditing, setIsEditing] = useState(false);
+  const [showProDashboard, setShowProDashboard] = useState(false);
   const [editedName, setEditedName] = useState(currentUser.name);
   const [editedBio, setEditedBio] = useState(currentUser.bio);
   const [editedWebsite, setEditedWebsite] = useState(currentUser.website || '');
@@ -82,24 +98,50 @@ export default function ProfileView({
   const [dragActive, setDragActive] = useState(false);
   const [content, setContent] = useState('');
   const [image, setImage] = useState<string | undefined>(undefined);
+  const [videoUrl, setVideoUrl] = useState<string | undefined>(undefined);
+  const [selectedMusic, setSelectedMusic] = useState<string>('');
+  const [musicSyncOffset, setMusicSyncOffset] = useState<number>(0);
+  const [showMusicSyncPicker, setShowMusicSyncPicker] = useState(false);
+  const [isGoLiveOpen, setIsGoLiveOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const phoneVideoInputRef = useRef<HTMLInputElement>(null);
+
+  const POPULAR_TRACKS = [
+    'Cosmic Journey - Lo-Fi Beats (120 BPM)',
+    'Starlight Lullaby - Ambient (85 BPM)',
+    'Neon Horizon - Synthwave (128 BPM)',
+    'Acoustic Sunrise - Folk (95 BPM)',
+    'Cybernetic Pulse - Electronic (135 BPM)',
+  ];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim() && !image) return;
+    if (!content.trim() && !image && !videoUrl) return;
     
-    // Simple tag extraction
     const tags = content.match(/#\w+/g) || [];
-    onPublishPost(content, image, undefined, tags);
+    const musicFinal = selectedMusic ? `${selectedMusic} (Sync: +${musicSyncOffset}s)` : undefined;
+    onPublishPost(content, image, videoUrl, tags, true, undefined, musicFinal, musicSyncOffset);
     setContent('');
     setImage(undefined);
+    setVideoUrl(undefined);
+    setSelectedMusic('');
+    setMusicSyncOffset(0);
+    setShowMusicSyncPicker(false);
   };
   
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      const isVideo = file.type.startsWith('video/');
       const reader = new FileReader();
-      reader.onloadend = () => setImage(reader.result as string);
-      reader.readAsDataURL(e.target.files[0]);
+      reader.onloadend = () => {
+        if (isVideo) {
+          setVideoUrl(reader.result as string);
+        } else {
+          setImage(reader.result as string);
+        }
+      };
+      reader.readAsDataURL(file);
     }
   };
 
@@ -191,9 +233,9 @@ export default function ProfileView({
   };
 
   return (
-    <div id="profile-view-root" className="flex flex-col flex-grow border-r border-neutral-200 bg-neutral-50/10 max-h-screen overflow-y-auto min-h-screen pb-24">
+    <div id="profile-view-root" className="flex flex-col flex-grow bg-neutral-50/10 max-h-screen overflow-y-auto min-h-screen pb-24">
       {/* 1. Header Navigation Banner */}
-      <header className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-neutral-200 z-10 px-5 py-4 flex items-center justify-between select-none">
+      <header className="sticky top-0 bg-white/95 backdrop-blur-md z-10 px-5 py-4 flex items-center justify-between select-none">
         <div className="flex items-center gap-3">
           {/* Mobile Logo on top-left of viewport */}
           <div 
@@ -215,7 +257,7 @@ export default function ProfileView({
           <div>
             <h1 className="font-display font-medium text-lg text-neutral-900 tracking-tight flex items-center gap-1.5">
               {targetUser.name}
-              {targetUser.isVerified && <span className="text-blue-500 text-xs">✓</span>}
+              {isVerifiedCreator && <span className="text-blue-500 text-xs">✓</span>}
 
             </h1>
             <p className="font-mono text-[10px] text-neutral-400">
@@ -259,6 +301,7 @@ export default function ProfileView({
               className="w-24 h-24 md:w-28 md:h-28 rounded-full object-cover border-4 border-white bg-white ring-1 ring-neutral-200 shadow-md group-hover/avatar:brightness-90 transition-all duration-150"
               referrerPolicy="no-referrer"
             />
+            <span className="absolute bottom-1 right-1 w-5 h-5 bg-emerald-500 rounded-full border-3 border-white shadow-md ring-2 ring-emerald-500/30 animate-pulse" title="Active Now" />
             {isOwnProfile && (
               <button
                 type="button"
@@ -278,10 +321,49 @@ export default function ProfileView({
         </div>
 
         {/* Action Button Edit/Save or Follow/Message */}
-        <div className="flex justify-end p-4 gap-2 select-none">
+        <div className="flex justify-between items-center p-4 gap-2 select-none flex-wrap">
+          {/* M-Pesa Wallet / Balance Button */}
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenMpesaBundles) onOpenMpesaBundles();
+            }}
+            className="flex items-center gap-2.5 bg-gradient-to-r from-emerald-600 via-green-600 to-emerald-700 hover:from-emerald-700 hover:to-green-800 text-white font-display text-xs font-bold px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer group/wallet"
+            title="Open M-Pesa Wallet & Bundles"
+          >
+            <div className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center font-mono text-xs">
+              💳
+            </div>
+            <div className="flex flex-col text-left leading-tight">
+              <span className="text-[9px] font-mono text-emerald-100 uppercase tracking-wider">M-Pesa Wallet</span>
+              <span className="font-sans font-extrabold text-sm tracking-tight">Ksh 12,450.00</span>
+            </div>
+          </button>
+
           {isOwnProfile ? (
-            !isEditing ? (
-              <>
+            <div className="flex gap-2 flex-wrap items-center">
+              <button
+                id="btn-professional-dashboard"
+                onClick={() => {
+                  if (targetUser.followersCount >= 5000) {
+                    setShowProDashboard(true);
+                  } else {
+                    const msg = `🔒 5K Followers Required: You currently have ${targetUser.followersCount.toLocaleString()} followers. Reach 5,000 followers to activate Professional Dashboard & Go Live!`;
+                    if (onTriggerToast) onTriggerToast(msg, 'alert');
+                    else alert(msg);
+                  }
+                }}
+                className={`flex items-center gap-2 text-xs font-display font-bold px-4 py-2 rounded-xl transition-all shadow-md cursor-pointer ${
+                  targetUser.followersCount >= 5000
+                    ? 'bg-gradient-to-r from-amber-500 to-emerald-600 hover:from-amber-600 hover:to-emerald-700 text-white'
+                    : 'bg-neutral-200 text-neutral-600 hover:bg-neutral-300'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 animate-spin-slow" />
+                <span>{targetUser.followersCount >= 5000 ? 'Professional Dashboard' : '🔒 Pro Dashboard (5K req)'}</span>
+              </button>
+
+              {!isEditing ? (
                 <button
                   id="btn-edit-profile-trigger"
                   onClick={() => setIsEditing(true)}
@@ -290,20 +372,7 @@ export default function ProfileView({
                   <Edit3 className="w-3.5 h-3.5" />
                   Edit Aesthetics
                 </button>
-                {onLogout && (
-                  <button
-                    id="btn-profile-logout"
-                    onClick={onLogout}
-                    className="flex items-center gap-2 border border-neutral-300 hover:border-rose-600 hover:text-rose-600 hover:bg-rose-50 text-xs font-semibold px-4 py-2 rounded-xl transition-all cursor-pointer text-neutral-600 bg-white"
-                    title="Sign out from session"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    Log Out
-                  </button>
-                )}
-              </>
-            ) : (
-              <div className="flex gap-2">
+              ) : (
                 <button
                   id="btn-edit-profile-cancel"
                   onClick={handleCancel}
@@ -312,8 +381,8 @@ export default function ProfileView({
                   <X className="w-3.5 h-3.5" />
                   Cancel
                 </button>
-              </div>
-            )
+              )}
+            </div>
           ) : (
             <div className="flex gap-2">
               <motion.button
@@ -323,11 +392,21 @@ export default function ProfileView({
                 onClick={() => onToggleFollow && onToggleFollow(targetUser.id)}
                 className={`flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl transition-all cursor-pointer border ${
                   isFollowing
-                    ? 'bg-neutral-100 hover:bg-neutral-250 text-neutral-800 border-neutral-300'
+                    ? 'bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border-neutral-300'
                     : 'bg-black hover:bg-neutral-800 text-white border-black'
                 }`}
               >
-                {isFollowing ? 'Following' : 'Follow'}
+                {isFollowing ? (
+                  <>
+                    <UserCheck className="w-4 h-4 text-emerald-600" />
+                    <span>Following</span>
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="w-4 h-4" />
+                    <span>Follow</span>
+                  </>
+                )}
               </motion.button>
               {onStartMessage && (
                 <button
@@ -351,7 +430,7 @@ export default function ProfileView({
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="font-display font-medium text-xl tracking-tight text-neutral-900 flex items-center gap-1.5 leading-none">
                 {targetUser.name}
-                {targetUser.isVerified && <span className="text-blue-500 text-sm">✓</span>}
+                {isVerifiedCreator && <span className="text-blue-500 text-sm">✓</span>}
               </h2>
 
             </div>
@@ -407,6 +486,38 @@ export default function ProfileView({
                 </span>
               </div>
             </div>
+
+            {/* 5K Followers Milestone Progress for Go Live & Pro Dashboard */}
+            {isOwnProfile && (
+              <div className="mt-4 p-3.5 bg-gradient-to-r from-neutral-900 to-neutral-800 text-white rounded-xl flex flex-col gap-2.5 shadow-md">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-display font-bold flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    {targetUser.followersCount >= 5000 ? '🎉 Creator Status: Unlocked (5K+ Followers)' : `🚀 5K Milestone: ${targetUser.followersCount.toLocaleString()} / 5,000 Followers`}
+                  </span>
+                  {targetUser.followersCount < 5000 && (
+                    <button
+                      onClick={() => {
+                        const updated = { ...targetUser, followersCount: 5000 };
+                        onUpdateUser(updated);
+                        if (onTriggerToast) onTriggerToast('🎉 Congratulations! You reached 5,000 followers. Go Live & Professional Dashboard unlocked!', 'success');
+                      }}
+                      className="px-2.5 py-1 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-display font-bold text-[11px] rounded-lg transition-all cursor-pointer shadow-xs"
+                    >
+                      Instant 5K Boost
+                    </button>
+                  )}
+                </div>
+                {targetUser.followersCount < 5000 && (
+                  <div className="w-full bg-neutral-700 h-2 rounded-full overflow-hidden">
+                    <div 
+                      className="bg-gradient-to-r from-amber-400 to-emerald-400 h-full transition-all duration-500" 
+                      style={{ width: `${Math.min(100, (targetUser.followersCount / 5000) * 100)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           /* Profile customization editable forms block */
@@ -493,6 +604,16 @@ export default function ProfileView({
         )}
       </div>
 
+      {/* Go Live Modal */}
+      {isGoLiveOpen && (
+        <GoLiveModal
+          isOpen={isGoLiveOpen}
+          onClose={() => setIsGoLiveOpen(false)}
+          currentUser={currentUser}
+          triggerToast={(msg, type) => {}}
+        />
+      )}
+
       {/* 4. Display of User's Personal Broadcasts list */}
       {isOwnProfile && (
         <div id="profile-composer" className="bg-white p-5 border-b border-neutral-200">
@@ -505,7 +626,7 @@ export default function ProfileView({
             />
             <div className="flex-grow flex flex-col gap-3">
               <textarea
-                placeholder="What creative system are you building today?"
+                placeholder="What's on your mind? (Go live or pick videos from phone storage)"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 rows={3}
@@ -517,12 +638,96 @@ export default function ProfileView({
                   <button type="button" onClick={() => setImage(undefined)} className="absolute top-2 right-2 p-1 bg-black/50 rounded-full text-white"><X className="w-3 h-3"/></button>
                 </div>
               )}
-              <div className="flex justify-between items-center">
-                <button type="button" onClick={() => fileInputRef.current?.click()} className="text-neutral-500 hover:text-black">
-                  <ImageIcon className="w-5 h-5"/>
-                  <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
-                </button>
-                <button type="submit" className="bg-black text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-neutral-800">Post</button>
+              {videoUrl && (
+                <div className="relative w-full h-32 rounded-lg overflow-hidden border border-neutral-200 bg-black flex items-center justify-center">
+                  <video src={videoUrl} className="w-full h-full object-cover" controls />
+                  <button type="button" onClick={() => setVideoUrl(undefined)} className="absolute top-2 right-2 p-1 bg-black/50 rounded-full text-white"><X className="w-3 h-3"/></button>
+                </div>
+              )}
+
+              {/* Music Sync Options Panel */}
+              {showMusicSyncPicker && (
+                <div className="p-3.5 bg-purple-50/70 rounded-xl border border-purple-200/60 space-y-2.5 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display font-bold text-xs text-purple-900 flex items-center gap-1.5">
+                      <Music className="w-3.5 h-3.5 text-purple-600" /> Attach & Sync Music Track
+                    </span>
+                    <button type="button" onClick={() => setShowMusicSyncPicker(false)} className="text-xs text-purple-700 hover:underline">Close</button>
+                  </div>
+                  <select
+                    value={selectedMusic}
+                    onChange={(e) => setSelectedMusic(e.target.value)}
+                    className="w-full p-2 bg-white border border-purple-200 rounded-lg text-xs font-medium text-neutral-800 focus:outline-none"
+                  >
+                    <option value="">No background music</option>
+                    {POPULAR_TRACKS.map(track => (
+                      <option key={track} value={track}>🎵 {track}</option>
+                    ))}
+                  </select>
+                  {selectedMusic && (
+                    <div className="space-y-1 pt-1">
+                      <div className="flex justify-between text-[11px] text-purple-900 font-medium">
+                        <span>Beat Sync Drop Offset</span>
+                        <span className="font-mono font-bold text-purple-700">+{musicSyncOffset.toFixed(1)}s</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={10}
+                        step={0.5}
+                        value={musicSyncOffset}
+                        onChange={(e) => setMusicSyncOffset(parseFloat(e.target.value))}
+                        className="w-full h-1.5 bg-purple-200 rounded-lg appearance-none cursor-pointer accent-purple-600"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-100">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (targetUser.followersCount >= 5000) {
+                        setIsGoLiveOpen(true);
+                      } else {
+                        const msg = `🔒 5K Followers Required: You currently have ${targetUser.followersCount.toLocaleString()} followers. Reach 5,000 followers to Go Live!`;
+                        if (onTriggerToast) onTriggerToast(msg, 'alert');
+                        else alert(msg);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-display font-bold transition-colors cursor-pointer border ${
+                      targetUser.followersCount >= 5000
+                        ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
+                        : 'bg-neutral-100 text-neutral-500 border-neutral-200'
+                    }`}
+                  >
+                    <Radio className={`w-3.5 h-3.5 ${targetUser.followersCount >= 5000 ? 'animate-pulse text-red-600' : 'text-neutral-400'}`} />
+                    <span>{targetUser.followersCount >= 5000 ? 'Go Live' : '🔒 Go Live (5K req)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowMusicSyncPicker(!showMusicSyncPicker)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-display font-bold transition-colors cursor-pointer border ${
+                      selectedMusic 
+                        ? 'bg-purple-600 text-white border-purple-700 shadow-sm' 
+                        : 'bg-purple-50 hover:bg-purple-100 text-purple-800 border-purple-200'
+                    }`}
+                  >
+                    <Music className="w-3.5 h-3.5" />
+                    <span>{selectedMusic ? 'Music Synced' : 'Sync Music'}</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => fileInputRef.current?.click()} className="text-neutral-500 hover:text-black p-2" title="Add Photo">
+                    <ImageIcon className="w-5 h-5"/>
+                  </button>
+                  <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*,video/*" className="hidden" />
+                  <input type="file" ref={phoneVideoInputRef} onChange={handleFileChange} accept="video/*" className="hidden" />
+                  <button type="submit" className="bg-black text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-neutral-800 cursor-pointer">Post</button>
+                </div>
               </div>
             </div>
           </form>
@@ -541,6 +746,8 @@ export default function ProfileView({
               onRepost={onRepost}
               onBookmark={onBookmark}
               onAddComment={onAddComment}
+              currentUser={currentUser}
+              onUpdatePost={onUpdatePost}
               currentUserImage={currentUser.avatar}
               onViewProfile={onViewProfile}
               onStartMessage={onStartMessage}
@@ -763,6 +970,15 @@ export default function ProfileView({
           </div>
         </div>
       )}
+
+      {/* Professional Dashboard Modal */}
+      <ProfessionalDashboardModal
+        isOpen={showProDashboard}
+        onClose={() => setShowProDashboard(false)}
+        currentUser={currentUser}
+        onTriggerToast={onTriggerToast || (() => {})}
+        onSubscribeVerification={onSubscribeVerification || (() => {})}
+      />
     </div>
   );
 }

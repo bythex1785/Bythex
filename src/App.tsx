@@ -16,8 +16,15 @@ import MessagesView from './components/MessagesView';
 import NotificationsView from './components/NotificationsView';
 import ProfileView from './components/ProfileView';
 import { ActivityView } from './components/ActivityView';
+import AnalyticsView from './components/AnalyticsView';
 import SignInView from './components/SignInView';
 import PostCard from './components/PostCard';
+import { WatchModal } from './components/WatchModal';
+import { SettingsModal } from './components/SettingsModal';
+import { MpesaBundlesModal } from './components/MpesaBundlesModal';
+import { SendReceiveMoneyModal } from './components/SendReceiveMoneyModal';
+import { AppLogo } from './components/AppLogo';
+import { OfflineBanner } from './components/OfflineBanner';
 
 import { 
   Home, 
@@ -39,6 +46,21 @@ interface Toast {
 }
 
 export default function App() {
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsLoading(false);
+      // Auto pop buy bundles modal shortly after loading
+      const hasAutoPopped = sessionStorage.getItem('bythex_auto_popped_bundles');
+      if (!hasAutoPopped) {
+        sessionStorage.setItem('bythex_auto_popped_bundles', 'true');
+        setIsMpesaModalOpen(true);
+      }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
   // 1. Core State with robust LocalStorage loading
   const [currentUser, setCurrentUser] = useState<User>(() => {
     try {
@@ -116,6 +138,13 @@ export default function App() {
     return [MOCK_USERS.amelia_codes?.id, MOCK_USERS.bythex_concierge?.id].filter(Boolean) as string[];
   });
 
+  const [selectedWatchPostId, setSelectedWatchPostId] = useState<string | null>(null);
+
+  const handleWatchVideo = (post: Post) => {
+    setSelectedWatchPostId(post.id);
+    setActiveTab('watch');
+  };
+
   const [activeTab, setActiveTab ] = useState<ActiveTab>(() => {
     try {
       const saved = localStorage.getItem('bythex_active_tab');
@@ -127,8 +156,35 @@ export default function App() {
 
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeFilterTag, setActiveFilterTag] = useState<string | null>(null);
+  const [bookmarkSearchQuery, setBookmarkSearchQuery] = useState('');
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [typingChats, setTypingChats] = useState<Record<string, boolean>>({});
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('bythex_blocked_users');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  useEffect(() => {
+    localStorage.setItem('bythex_blocked_users', JSON.stringify(blockedUserIds));
+  }, [blockedUserIds]);
+
+  const handleBlockUser = (userId: string) => {
+    if (!blockedUserIds.includes(userId)) {
+      setBlockedUserIds(prev => [...prev, userId]);
+      setChats(prev => prev.filter(c => c.user.id !== userId));
+      triggerToast('User blocked successfully', 'success');
+    }
+  };
+
+  const handleClearChat = (chatId: string) => {
+    setChats(prev => prev.map(c => c.id === chatId ? { ...c, messages: [], unreadCount: 0 } : c));
+  };
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('bythex_dark_mode');
@@ -138,8 +194,31 @@ export default function App() {
     }
   });
 
+  const [isFreeMode, setIsFreeMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('bythex_free_mode');
+      return saved === 'true';
+    } catch (e) {
+      return false;
+    }
+  });
+
+  const toggleFreeMode = () => {
+    setIsFreeMode(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('bythex_free_mode', String(next));
+      } catch (e) {}
+      triggerToast(next ? '🎉 Free Mode Activated! Enjoy unlimited zero-rated browsing & streaming.' : 'Free Mode deactivated.', 'success');
+      return next;
+    });
+  };
+
   const [activeStory, setActiveStory] = useState<Story | null>(null);
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isMpesaModalOpen, setIsMpesaModalOpen] = useState(false);
+  const [isSendMoneyModalOpen, setIsSendMoneyModalOpen] = useState(false);
   const [selectedStoryFile, setSelectedStoryFile] = useState<File | null>(null);
   const [activityLog, setActivityLog] = useState<Interaction[]>([]);
 
@@ -200,11 +279,26 @@ export default function App() {
     }
   };
 
-  const [stories, setStories] = useState<Story[]>([
-    { id: 's1', user: MOCK_USERS.amelia_codes, image: 'https://i.pravatar.cc/150?u=amelia', createdAt: '1h ago' },
-    { id: 's2', user: MOCK_USERS.ethan_flux, image: 'https://i.pravatar.cc/150?u=ethan', createdAt: '2h ago' },
-    { id: 's3', user: MOCK_USERS.bythex_concierge, image: 'https://i.pravatar.cc/150?u=bythex', createdAt: '3h ago' },
-  ]);
+  const [stories, setStories] = useState<Story[]>(() => {
+    try {
+      const saved = localStorage.getItem('bythex_stories');
+      if (saved && saved !== 'undefined' && saved !== 'null') {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [
+      { id: 's1', user: MOCK_USERS.amelia_codes, image: 'https://i.pravatar.cc/150?u=amelia', createdAt: '1h ago' },
+      { id: 's2', user: MOCK_USERS.ethan_flux, image: 'https://i.pravatar.cc/150?u=ethan', createdAt: '2h ago' },
+      { id: 's3', user: MOCK_USERS.bythex_concierge, image: 'https://i.pravatar.cc/150?u=bythex', createdAt: '3h ago' },
+    ];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('bythex_stories', JSON.stringify(stories));
+    } catch (e) {}
+  }, [stories]);
 
   const handleAddStory = (file: File) => {
     setSelectedStoryFile(file);
@@ -238,6 +332,46 @@ export default function App() {
   }, [darkMode]);
 
   const toggleDarkMode = () => setDarkMode(prev => !prev);
+
+  const playTypingSound = () => {
+    try {
+      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const randomFreq = 900 + Math.random() * 300;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(randomFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(120, now + 0.025);
+      
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+      
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      
+      osc.start(now);
+      osc.stop(now + 0.03);
+    } catch (e) {
+      // Ignore audio errors
+    }
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter') {
+          playTypingSound();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // 2. Synchronize States with LocalStorage
   useEffect(() => {
@@ -375,12 +509,73 @@ export default function App() {
     );
   };
 
-  const handleAddComment = (postId: string, content: string) => {
+  const handleAddBookmarkTag = (postId: string, tag: string) => {
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id === postId) {
+          const currentTags = p.bookmarkTags || [];
+          if (currentTags.includes(tag)) return p;
+          triggerToast(`Categorized bookmark into collection #${tag}`, 'success');
+          return {
+            ...p,
+            bookmarkTags: [...currentTags, tag]
+          };
+        }
+        return p;
+      })
+    );
+  };
+
+  const handleUpdatePost = (postId: string, content: string) => {
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id === postId) {
+          return { ...p, content };
+        }
+        return p;
+      })
+    );
+    triggerToast('Post updated successfully', 'success');
+  };
+
+  const handleBoostPost = (postId: string) => {
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id === postId) {
+          const newBoosted = !p.isBoosted;
+          if (newBoosted) {
+            triggerToast('🚀 Post boosted for $5.00! Going viral with +52,000 views & 15.4K likes.', 'success');
+            return {
+              ...p,
+              isBoosted: true,
+              likesCount: p.likesCount + 15400,
+              repostsCount: p.repostsCount + 1200
+            };
+          } else {
+            triggerToast('Post boost removed.', 'success');
+            return { ...p, isBoosted: false };
+          }
+        }
+        return p;
+      })
+    );
+  };
+
+  const handleSubscribeVerification = () => {
+    setCurrentUser((prev) => ({
+      ...prev,
+      isVerified: true
+    }));
+    triggerToast('🎉 Verified! Subscription active with Blue Tick badge unlocked across all posts and comments.', 'success');
+  };
+
+  const handleAddComment = (postId: string, content: string, image?: string) => {
     const newComment: Comment = {
       id: `comment_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
       postId,
       user: currentUser,
       content,
+      image,
       createdAt: 'Just now',
       likesCount: 0
     };
@@ -409,13 +604,24 @@ export default function App() {
     triggerToast('Reply broadcasted on thread');
   };
 
-  const handlePublishPost = (content: string, image: string | undefined, video: string | undefined, tagsList: string[], isOnline?: boolean, broadcastInfo?: string) => {
+  const handleSyncQueuedActions = useCallback((actions: any[]) => {
+    actions.forEach(action => {
+      if (action.type === 'PUBLISH_POST' && action.payload) {
+        const { content, imageUrl, videoUrl, tags, broadcastInfo } = action.payload;
+        handlePublishPost(content, imageUrl, videoUrl, tags || [], true, broadcastInfo);
+      }
+    });
+  }, []);
+
+  const handlePublishPost = (content: string, image: string | undefined, video: string | undefined, tagsList: string[], isOnline?: boolean, broadcastInfo?: string, music?: string, musicSync?: number) => {
     const newPost: Post = {
       id: `post_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
       user: currentUser,
       content,
       image,
       video,
+      music,
+      musicSync,
       createdAt: 'Just now',
       likesCount: 0,
       repostsCount: 0,
@@ -605,6 +811,45 @@ export default function App() {
     setIsLoggedIn(true);
     localStorage.setItem('bythex_logged_in', 'true');
     triggerToast(`Welcome to bythex, @${user.username}!`, 'success');
+
+    // Play welcome sound and speech synthesis saying "Welcome to bythex"
+    try {
+      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const now = audioCtx.currentTime;
+      [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+        gain.gain.setValueAtTime(0, now + idx * 0.08);
+        gain.gain.linearRampToValueAtTime(0.15, now + idx * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.6);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.08);
+        osc.stop(now + idx * 0.08 + 0.7);
+      });
+    } catch (e) {
+      console.error('Audio error:', e);
+    }
+
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance('Welcome to bythex');
+        utterance.rate = 1.0;
+        utterance.pitch = 1.1;
+        utterance.volume = 1.0;
+        window.speechSynthesis.speak(utterance);
+      }
+    } catch (e) {
+      console.error('Speech error:', e);
+    }
+
+    // Auto pop buy bundles modal after sign in
+    setTimeout(() => {
+      setIsMpesaModalOpen(true);
+    }, 1000);
   };
 
   const handleLogout = () => {
@@ -781,6 +1026,65 @@ export default function App() {
     setNotifications((prev) => [newNotif, ...prev]);
   };
 
+  const handleSimulateNewMessage = () => {
+    const creators = [MOCK_USERS.amelia_codes, MOCK_USERS.ethan_flux, MOCK_USERS.bythex_concierge];
+    const randomCreator = creators[Math.floor(Math.random() * creators.length)];
+    const chat = chats.find(c => c.user.username === randomCreator.username) || chats[0];
+    if (chat) {
+      triggerSimulationDMReply(chat.id, randomCreator);
+      triggerSimulationNotification(randomCreator, 'reply', undefined, 'Sent you a direct secure message');
+    }
+  };
+
+  const handleSimulateNewVideo = () => {
+    const creators = [MOCK_USERS.amelia_codes, MOCK_USERS.ethan_flux, MOCK_USERS.bythex_concierge];
+    const randomCreator = creators[Math.floor(Math.random() * creators.length)];
+    const videoTitles = [
+      '🚀 Building Real-Time AI Agents in TypeScript with Gemini',
+      '🌟 Mastering React 19 & Tailwind CSS Architecture',
+      '💎 Full-Stack Web3 & Cloud Run Deployment Masterclass',
+      '🔥 Live Coding: High-Frequency Trading Interface & Charts'
+    ];
+    const randomTitle = videoTitles[Math.floor(Math.random() * videoTitles.length)];
+    const sampleVideos = [
+      'https://assets.mixkit.co/videos/preview/mixkit-digital-animation-of-screens-and-code-31932-large.mp4',
+      'https://assets.mixkit.co/videos/preview/mixkit-hands-typing-on-a-laptop-keyboard-42861-large.mp4',
+      'https://assets.mixkit.co/videos/preview/mixkit-code-lines-scrolling-on-a-computer-screen-31930-large.mp4'
+    ];
+    const randomVideo = sampleVideos[Math.floor(Math.random() * sampleVideos.length)];
+
+    const newVideoPost: Post = {
+      id: `sim_vid_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      user: randomCreator,
+      content: randomTitle,
+      video: randomVideo,
+      createdAt: 'Just now',
+      likesCount: Math.floor(Math.random() * 45) + 5,
+      repostsCount: Math.floor(Math.random() * 12),
+      repliesCount: Math.floor(Math.random() * 8),
+      tags: ['#AI', '#TypeScript', '#DevLive'],
+      comments: [],
+      timestamp: Date.now()
+    };
+
+    setPosts(prev => [newVideoPost, ...prev]);
+    triggerSimulationNotification(randomCreator, 'mention', newVideoPost.id, randomTitle);
+    triggerToast(`🎥 New video published by @${randomCreator.username}: "${randomTitle}"`, 'success');
+  };
+
+  // Periodic background simulation for new messages and new videos
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const isVideo = Math.random() > 0.5;
+      if (isVideo) {
+        handleSimulateNewVideo();
+      } else {
+        handleSimulateNewMessage();
+      }
+    }, 55000); // Every 55 seconds
+    return () => clearInterval(interval);
+  }, [chats, posts]);
+
   // Track who is being viewed in the profile tab
   const [profileUserId, setProfileUserId] = useState<string | null>(() => {
     return localStorage.getItem('bythex_profile_user_id') || null;
@@ -813,7 +1117,16 @@ export default function App() {
   })();
 
   // Filter bookmarks list
-  const bookmarkedPosts = posts.filter((p) => p.isBookmarked);
+  const bookmarkedPosts = posts.filter((p) => {
+    if (!p.isBookmarked) return false;
+    if (!bookmarkSearchQuery.trim()) return true;
+    const query = bookmarkSearchQuery.toLowerCase().trim();
+    const contentMatch = p.content.toLowerCase().includes(query);
+    const tagsMatch = p.tags?.some(t => t.toLowerCase().includes(query));
+    const bookmarkTagsMatch = p.bookmarkTags?.some(bt => bt.toLowerCase().includes(query));
+    const authorMatch = p.user.name.toLowerCase().includes(query) || p.user.username.toLowerCase().includes(query);
+    return contentMatch || tagsMatch || bookmarkTagsMatch || authorMatch;
+  });
 
   // Filter my posts (posts made by the profile user)
   const myPosts = posts.filter((p) => p?.user?.id === viewedUser?.id);
@@ -835,7 +1148,26 @@ export default function App() {
 
   return (
     <div id="bythex-application" className="min-h-screen bg-neutral-50/40 text-neutral-900 font-sans pb-12 overflow-x-hidden">
-      {activeStory && (
+      {isLoading ? (
+        <div className="fixed inset-0 bg-gradient-to-br from-indigo-950 via-purple-950 to-neutral-950 flex flex-col items-center justify-center z-50 select-none">
+          <div className="flex flex-col items-center gap-6 animate-fade-in">
+            <div className="relative p-6 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl flex items-center justify-center">
+              <AppLogo variant="full" size="lg" />
+            </div>
+            <div className="flex items-center gap-2 mt-2">
+              <span className="w-2.5 h-2.5 bg-pink-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
+              <span className="w-2.5 h-2.5 bg-purple-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
+              <span className="w-2.5 h-2.5 bg-teal-400 rounded-full animate-bounce" />
+            </div>
+            <div className="font-mono text-[11px] text-neutral-400 tracking-wider uppercase flex items-center gap-1.5 mt-1">
+              powered by <span className="text-pink-400 font-bold">samiel</span>
+            </div>
+            <span className="font-mono text-xs text-neutral-300 tracking-widest uppercase mt-1">Opening Bythex...</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          {activeStory && (
         <StoryViewer 
           story={activeStory} 
           onClose={() => setActiveStory(null)} 
@@ -891,12 +1223,12 @@ export default function App() {
           <div id="view-layout-grid" className={`${
             activeTab === 'messages' 
               ? 'w-full max-w-none px-0' 
-              : 'max-w-7xl mx-auto'
+              : 'max-w-[1400px] mx-auto px-2'
           } grid grid-cols-1 md:grid-cols-12 min-h-screen transition-all duration-300`}>
             
             {/* Left Sidebar Navigation (col/width responsive) */}
             <div className={`hidden md:block transition-all duration-300 ${
-              activeTab === 'messages' ? 'col-span-1' : 'col-span-3'
+              activeTab === 'messages' ? 'col-span-1' : 'col-span-2'
             }`}>
               <Sidebar 
                 activeTab={activeTab}
@@ -913,14 +1245,21 @@ export default function App() {
                 toggleDarkMode={toggleDarkMode}
                 onLogout={handleLogout}
                 isCompact={activeTab === 'messages'}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+                onOpenMpesaBundles={() => setIsMpesaModalOpen(true)}
+                onOpenSendMoney={() => setIsSendMoneyModalOpen(true)}
+                isFreeMode={isFreeMode}
+                onToggleFreeMode={toggleFreeMode}
               />
             </div>
 
             {/* Center Main Viewport */}
             <main id="main-content-column" className={`col-span-12 ${
-              activeTab === 'messages' ? 'md:col-span-11' : 'md:col-span-6'
+              activeTab === 'messages' ? 'md:col-span-11' : 'md:col-span-7'
             } bg-white flex flex-col min-h-screen transition-all duration-300`}>
               
+              <OfflineBanner onSyncQueuedActions={handleSyncQueuedActions} triggerToast={triggerToast} />
+
               {/* Active Navigation Render */}
               {activeTab === 'home' && (
                 <FeedView 
@@ -932,6 +1271,7 @@ export default function App() {
                   onRepost={handleRepost}
                   onBookmark={handleBookmark}
                   onAddComment={handleAddComment}
+                  onUpdatePost={handleUpdatePost}
                   onPublishPost={handlePublishPost}
                   activeFilterTag={activeFilterTag}
                   onClearFilter={() => setActiveFilterTag(null)}
@@ -940,7 +1280,61 @@ export default function App() {
                   onAddStory={handleAddStory}
                   onStartMessage={handleStartMessage}
                   onSharePhotoInDM={handleSharePhotoInDM}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
+                  onOpenMpesaBundles={() => setIsMpesaModalOpen(true)}
+                  onToggleFollow={handleToggleFollow}
+                  triggerToast={triggerToast}
+                  onWatch={handleWatchVideo}
+                  onBoostPost={handleBoostPost}
+                  darkMode={darkMode}
+                  toggleDarkMode={toggleDarkMode}
                 />
+              )}
+
+              {activeTab === 'watch' && (
+                <>
+                  <FeedView 
+                    posts={posts}
+                    stories={stories}
+                    currentUser={currentUser}
+                    followingIds={followingIds}
+                    onLike={handleLike}
+                    onRepost={handleRepost}
+                    onBookmark={handleBookmark}
+                    onAddComment={handleAddComment}
+                    onUpdatePost={handleUpdatePost}
+                    onPublishPost={handlePublishPost}
+                    activeFilterTag={activeFilterTag}
+                    onClearFilter={() => setActiveFilterTag(null)}
+                    onViewProfile={handleViewProfile}
+                    onViewStory={setActiveStory}
+                    onAddStory={handleAddStory}
+                    onStartMessage={handleStartMessage}
+                    onSharePhotoInDM={handleSharePhotoInDM}
+                    onOpenSettings={() => setIsSettingsOpen(true)}
+                    onOpenMpesaBundles={() => setIsMpesaModalOpen(true)}
+                    onToggleFollow={handleToggleFollow}
+                    triggerToast={triggerToast}
+                    onWatch={handleWatchVideo}
+                    onBoostPost={handleBoostPost}
+                    darkMode={darkMode}
+                    toggleDarkMode={toggleDarkMode}
+                  />
+                  <WatchModal
+                    posts={posts}
+                    currentUser={currentUser}
+                    initialPostId={selectedWatchPostId || undefined}
+                    onClose={() => {
+                      setSelectedWatchPostId(null);
+                      setActiveTab('home');
+                    }}
+                    onLike={handleLike}
+                    onRepost={handleRepost}
+                    onAddComment={handleAddComment}
+                    onViewProfile={handleViewProfile}
+                    triggerToast={triggerToast}
+                  />
+                </>
               )}
 
               {activeTab === 'explore' && (
@@ -951,11 +1345,14 @@ export default function App() {
                   onRepost={handleRepost}
                   onBookmark={handleBookmark}
                   onAddComment={handleAddComment}
+                  onUpdatePost={handleUpdatePost}
                   currentUser={currentUser}
                   onSelectHashtag={handleSelectHashtag}
                   onViewProfile={handleViewProfile}
                   onStartMessage={handleStartMessage}
                   onSharePhotoInDM={handleSharePhotoInDM}
+                  onWatch={handleWatchVideo}
+                  onBoostPost={handleBoostPost}
                 />
               )}
 
@@ -963,6 +1360,8 @@ export default function App() {
                 <NotificationsView 
                   notifications={notifications}
                   onMarkAllAsRead={handleMarkAllNotificationsAsRead}
+                  onSimulateNewMessage={handleSimulateNewMessage}
+                  onSimulateNewVideo={handleSimulateNewVideo}
                 />
               )}
 
@@ -972,9 +1371,16 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'analytics' && (
+                <AnalyticsView 
+                  posts={posts}
+                  currentUser={currentUser}
+                />
+              )}
+
               {activeTab === 'messages' && (
                 <MessagesView 
-                  chats={chats}
+                  chats={chats.filter(c => !blockedUserIds.includes(c.user.id))}
                   activeChatId={activeChatId}
                   setActiveChatId={(id) => {
                     setActiveChatId(id);
@@ -989,16 +1395,44 @@ export default function App() {
                   typingChats={typingChats}
                   onExitMessages={() => setActiveTab('home')}
                   onRemoveMessagePhoto={handleRemoveMessagePhoto}
+                  onBlockUser={handleBlockUser}
+                  onClearChat={handleClearChat}
+                  triggerToast={triggerToast}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
                 />
               )}
 
               {activeTab === 'bookmarks' && (
                 <div id="bookmarks-view-root" className="flex flex-col flex-1 bg-neutral-50/20 max-h-screen overflow-y-auto min-h-screen pb-24">
-                  <header className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-neutral-200 z-10 px-5 py-4 select-none">
-                    <h1 className="font-display font-medium text-lg text-neutral-900 tracking-tight flex items-center gap-2">
-                      <BookmarkIcon className="w-4 h-4 text-neutral-400" />
-                      Saved Bookmarks
-                    </h1>
+                  <header className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-neutral-200 z-10 px-5 py-4 select-none flex flex-col gap-3">
+                    <div className="flex items-center justify-between">
+                      <h1 className="font-display font-medium text-lg text-neutral-900 tracking-tight flex items-center gap-2">
+                        <BookmarkIcon className="w-4 h-4 text-neutral-400" />
+                        Saved Bookmarks
+                      </h1>
+                      <span className="text-xs font-mono text-neutral-400 bg-neutral-100 px-2 py-0.5 rounded-full">
+                        {bookmarkedPosts.length} saved
+                      </span>
+                    </div>
+                    {/* Search input for bookmarks */}
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={bookmarkSearchQuery}
+                        onChange={(e) => setBookmarkSearchQuery(e.target.value)}
+                        placeholder="Search bookmarks by text content or assigned custom tags..."
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-neutral-200 bg-neutral-50/60 text-xs font-sans text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:bg-white transition-all shadow-xs"
+                      />
+                      {bookmarkSearchQuery && (
+                        <button
+                          onClick={() => setBookmarkSearchQuery('')}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-neutral-400 hover:text-neutral-600 bg-neutral-200/60 hover:bg-neutral-200 px-2 py-0.5 rounded transition-colors cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
                   </header>
                   <div className="p-4 md:p-5 flex flex-col gap-1">
                     {bookmarkedPosts.length > 0 ? (
@@ -1010,10 +1444,15 @@ export default function App() {
                           onRepost={handleRepost}
                           onBookmark={handleBookmark}
                           onAddComment={handleAddComment}
+                          currentUser={currentUser}
+                          onUpdatePost={handleUpdatePost}
                           currentUserImage={currentUser.avatar}
                           onViewProfile={handleViewProfile}
                           onStartMessage={handleStartMessage}
                           onSharePhotoInDM={handleSharePhotoInDM}
+                          isBookmarkedView={true}
+                          onShare={() => triggerToast('Post permalink copied to clipboard!', 'success')}
+                          onAddBookmarkTag={handleAddBookmarkTag}
                         />
                       ))
                     ) : (
@@ -1037,6 +1476,7 @@ export default function App() {
                   onRepost={handleRepost}
                   onBookmark={handleBookmark}
                   onAddComment={handleAddComment}
+                  onUpdatePost={handleUpdatePost}
                   onPublishPost={handlePublishPost}
                   isFollowing={followingIds.includes(viewedUser.id)}
                   onToggleFollow={(userId) => {
@@ -1051,6 +1491,9 @@ export default function App() {
                   onStartMessage={handleStartMessage}
                   onLogout={handleLogout}
                   onSharePhotoInDM={handleSharePhotoInDM}
+                  onTriggerToast={triggerToast}
+                  onSubscribeVerification={handleSubscribeVerification}
+                  onOpenMpesaBundles={() => setIsMpesaModalOpen(true)}
                 />
               )}
 
@@ -1075,7 +1518,7 @@ export default function App() {
           </div>
 
           {/* Navigation Bar for mobile layouts */}
-          <nav id="mobile-nav-bar" className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-white/95 backdrop-blur-md border-t border-neutral-200 z-30 flex items-center justify-around select-none px-2 shadow-lg">
+          <nav id="mobile-nav-bar" className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-white/95 backdrop-blur-md z-30 flex items-center justify-around select-none px-2 shadow-lg">
             <button 
               id="btn-mobile-home"
               onClick={() => setActiveTab('home')}
@@ -1140,6 +1583,30 @@ export default function App() {
               <span className="text-[9px] font-sans mt-0.5 tracking-tight">Profile</span>
             </button>
           </nav>
+        </>
+      )}
+
+      <SettingsModal 
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        currentUser={currentUser}
+        triggerToast={triggerToast}
+        onLogout={handleLogout}
+      />
+
+      <MpesaBundlesModal 
+        isOpen={isMpesaModalOpen}
+        onClose={() => setIsMpesaModalOpen(false)}
+        currentUser={currentUser}
+        triggerToast={triggerToast}
+      />
+
+      <SendReceiveMoneyModal
+        isOpen={isSendMoneyModalOpen}
+        onClose={() => setIsSendMoneyModalOpen(false)}
+        currentUser={currentUser}
+        triggerToast={triggerToast}
+      />
         </>
       )}
     </div>

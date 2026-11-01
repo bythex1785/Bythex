@@ -5,7 +5,7 @@
 
 import React, { useState } from 'react';
 import { User } from '../types';
-import { TrendingUp, Award, RefreshCw, Radio } from 'lucide-react';
+import { TrendingUp, Award, RefreshCw, Radio, UserPlus, UserCheck } from 'lucide-react';
 
 interface RightSidebarProps {
   suggestions: User[];
@@ -35,9 +35,9 @@ export default function RightSidebar({
     : suggestions;
 
   return (
-    <aside id="right-sidebar" className="flex flex-col gap-6 col-span-3 h-screen sticky top-0 border-l border-neutral-200 bg-white p-5 overflow-y-auto select-none">
+    <aside id="right-sidebar" className="flex flex-col gap-6 col-span-3 h-screen sticky top-0 bg-white p-5 overflow-y-auto select-none">
       {/* 1. Network Aesthetics & Integrity Index Card */}
-      <div id="card-integrity" className="bg-neutral-50 rounded-2xl p-4.5 border border-neutral-200 flex flex-col gap-3">
+      <div id="card-integrity" className="bg-neutral-50 rounded-2xl p-4.5 flex flex-col gap-3 shadow-xs">
         <div className="flex items-center justify-between">
           <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400 font-bold flex items-center gap-1.5">
             <Radio className="w-3.5 h-3.5 text-black animate-pulse" />
@@ -51,7 +51,7 @@ export default function RightSidebar({
           <span className="font-display font-bold text-2xl tracking-tight text-neutral-900 leading-tight">1.618</span>
           <span className="font-sans text-[11px] text-neutral-500">Perfect layout layout ratio (Golden Mean)</span>
         </div>
-        <div className="border-t border-neutral-200/60 pt-2.5 flex justify-between items-center text-[10px] font-mono text-neutral-400">
+        <div className="pt-2.5 flex justify-between items-center text-[10px] font-mono text-neutral-400">
           <span>Active Nodes: 4 Client Threads</span>
           <span>Status: Live</span>
         </div>
@@ -82,10 +82,10 @@ export default function RightSidebar({
                 key={tag}
                 id={`trending-tag-${tag}`}
                 onClick={() => onTagClick(tag)}
-                className={`group flex flex-col p-2.5 rounded-xl border border-transparent transition-all cursor-pointer ${
+                className={`group flex flex-col p-2.5 rounded-xl transition-all cursor-pointer ${
                   isCurrent 
-                    ? 'bg-neutral-900 text-white' 
-                    : 'bg-neutral-50 hover:bg-neutral-100 border-neutral-100'
+                    ? 'bg-neutral-900 text-white shadow-sm' 
+                    : 'bg-neutral-50 hover:bg-neutral-100'
                 }`}
               >
                 <div className="flex justify-between items-start">
@@ -122,7 +122,7 @@ export default function RightSidebar({
               type="checkbox"
               checked={onlyVerified}
               onChange={(e) => setOnlyVerified(e.target.checked)}
-              className="accent-neutral-900 cursor-pointer w-3.5 h-3.5 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-500"
+              className="accent-neutral-900 cursor-pointer w-3.5 h-3.5 rounded text-neutral-900 focus:ring-neutral-500"
             />
             <span className="text-[11px] font-medium">Verified only</span>
           </label>
@@ -135,7 +135,7 @@ export default function RightSidebar({
                 <div 
                   key={user.id} 
                   id={`who-to-follow-${user.username}`}
-                  className="flex items-center justify-between p-2.5 rounded-2xl border border-neutral-100 bg-neutral-50/50"
+                  className="flex items-center justify-between p-2.5 rounded-2xl bg-neutral-50/50"
                 >
                   <div 
                     onClick={() => onViewProfile && onViewProfile(user.id)}
@@ -146,7 +146,7 @@ export default function RightSidebar({
                       <img 
                         src={user.avatar} 
                         alt={user.name} 
-                        className="w-9 h-9 rounded-full object-cover border border-neutral-200 group-hover:scale-105 transition-transform"
+                        className="w-9 h-9 rounded-full object-cover group-hover:scale-105 transition-transform"
                         referrerPolicy="no-referrer"
                       />
 
@@ -164,19 +164,29 @@ export default function RightSidebar({
                   <button
                     id={`btn-follow-${user.username}`}
                     onClick={() => onToggleFollow(user.id)}
-                    className={`font-sans text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    className={`flex items-center gap-1 font-sans text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                       isFollowing 
                         ? 'bg-neutral-200 text-neutral-800 hover:bg-neutral-300' 
                         : 'bg-black text-white hover:bg-neutral-800'
                     }`}
                   >
-                    {isFollowing ? 'Following' : 'Follow'}
+                    {isFollowing ? (
+                      <>
+                        <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Following</span>
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Follow</span>
+                      </>
+                    )}
                   </button>
                 </div>
               );
             })
           ) : (
-            <div className="text-center py-6 bg-neutral-50/50 border border-neutral-200/40 rounded-2xl select-none">
+            <div className="text-center py-6 bg-neutral-50/50 rounded-2xl select-none">
               <span className="text-lg">✨</span>
               <p className="font-sans text-xs text-neutral-400 mt-1">No verified creators to show.</p>
             </div>

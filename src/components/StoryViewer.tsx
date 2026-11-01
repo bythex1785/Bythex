@@ -48,7 +48,9 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ story, onClose, onNext
     const timer = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
-          onNext();
+          setTimeout(() => {
+            onNext();
+          }, 0);
           return 0;
         }
         return prev + 1; // 1% per 50ms = 5s total

@@ -15,11 +15,14 @@ interface ExploreViewProps {
   onRepost: (postId: string) => void;
   onBookmark: (postId: string) => void;
   onAddComment: (postId: string, content: string) => void;
+  onUpdatePost: (postId: string, content: string) => void;
   currentUser: User;
   onSelectHashtag: (tag: string) => void;
   onViewProfile?: (userId: string) => void;
   onStartMessage?: (userId: string) => void;
   onSharePhotoInDM?: (recipientId: string, imageUrl: string, messageText: string) => void;
+  onWatch?: (post: Post) => void;
+  onBoostPost?: (postId: string) => void;
 }
 
 export default function ExploreView({
@@ -29,11 +32,14 @@ export default function ExploreView({
   onRepost,
   onBookmark,
   onAddComment,
+  onUpdatePost,
   currentUser,
   onSelectHashtag,
   onViewProfile,
   onStartMessage,
-  onSharePhotoInDM
+  onSharePhotoInDM,
+  onWatch,
+  onBoostPost
 }: ExploreViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSubTab, setActiveSubTab] = useState<'all' | 'posts' | 'people'>('all');
@@ -63,16 +69,16 @@ export default function ExploreView({
       );
 
   const bentoThemes = [
-    { tag: 'design', title: 'Design Craft', desc: 'Symmetric layout, contrast & typography guides', count: '142 posts', color: 'from-amber-100 to-orange-50 text-amber-900 border-amber-200' },
-    { tag: 'minimalism', title: 'Minimalist Spaces', desc: 'Focus on pure bone white designs & minimal shadows', count: '98 posts', color: 'from-zinc-100 to-neutral-50 text-neutral-800 border-neutral-200' },
-    { tag: 'art', title: 'WebGL & Generative Art', desc: 'Mathematical code shapes and creative shaders', count: '84 posts', color: 'from-fuchsia-100 to-indigo-50 text-indigo-900 border-fuchsia-200' },
-    { tag: 'bythex', title: 'bythex Ecosystem', desc: 'Developer updates, beta releases, and guidelines', count: '298 posts', color: 'from-blue-100 to-cyan-50 text-blue-900 border-blue-200' }
+    { tag: 'design', title: 'Design Craft', desc: 'Symmetric layout, contrast & typography guides', count: '142 posts', color: 'from-purple-100 via-fuchsia-50 to-pink-100 text-purple-950 shadow-xs' },
+    { tag: 'minimalism', title: 'Minimalist Spaces', desc: 'Focus on clean modular designs & shadows', count: '98 posts', color: 'from-emerald-100 via-teal-50 to-cyan-100 text-emerald-950 shadow-xs' },
+    { tag: 'art', title: 'WebGL & Generative Art', desc: 'Mathematical code shapes and creative shaders', count: '84 posts', color: 'from-fuchsia-100 via-purple-50 to-indigo-100 text-fuchsia-950 shadow-xs' },
+    { tag: 'bythex', title: 'bythex Ecosystem', desc: 'Developer updates, beta releases, and guidelines', count: '298 posts', color: 'from-amber-100 via-orange-50 to-rose-100 text-amber-950 shadow-xs' }
   ];
 
   return (
-    <div id="explore-view-root" className="flex flex-col flex-1 border-r border-neutral-200 bg-neutral-50/10 max-h-screen overflow-y-auto min-h-screen pb-24">
+    <div id="explore-view-root" className="flex flex-col flex-1 bg-neutral-50/10 max-h-screen overflow-y-auto min-h-screen pb-24">
       {/* Search Header Area */}
-      <header className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-neutral-200 z-10 px-5 py-4 select-none">
+      <header className="sticky top-0 bg-white/95 backdrop-blur-md z-10 px-5 py-4 select-none">
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
             {/* Mobile Logo on top-left of viewport */}
@@ -207,7 +213,7 @@ export default function ExploreView({
             </div>
 
             {/* Aesthetic Guideline Tip Card */}
-            <div id="aesthetic-guideline-card" className="bg-white border border-neutral-200/80 rounded-2xl p-4 flex gap-3.5 items-start">
+            <div id="aesthetic-guideline-card" className="bg-white rounded-2xl p-4 flex gap-3.5 items-start shadow-xs">
               <div className="w-9 h-9 bg-black rounded-lg text-white flex items-center justify-center font-bold text-xs">
                 AI
               </div>
@@ -234,7 +240,7 @@ export default function ExploreView({
                     key={user.id}
                     id={`explore-creator-${user.username}`}
                     onClick={() => onViewProfile && onViewProfile(user.id)}
-                    className="flex-shrink-0 w-44 bg-white border border-neutral-200 rounded-xl p-3.5 flex flex-col items-center gap-2 text-center cursor-pointer hover:border-neutral-400 hover:shadow-sm transition-all group animate-fade-in"
+                    className="flex-shrink-0 w-44 bg-white rounded-xl p-3.5 flex flex-col items-center gap-2 text-center cursor-pointer hover:shadow-sm transition-all group animate-fade-in shadow-xs"
                     title={`View @${user.username}'s profile`}
                   >
                     <div className="relative">
@@ -393,10 +399,13 @@ export default function ExploreView({
                         onRepost={onRepost}
                         onBookmark={onBookmark}
                         onAddComment={onAddComment}
+                        currentUser={currentUser}
+                        onUpdatePost={onUpdatePost}
                         currentUserImage={currentUser.avatar}
                         onViewProfile={onViewProfile}
                         onStartMessage={onStartMessage}
                         onSharePhotoInDM={onSharePhotoInDM}
+                        onBoostPost={onBoostPost}
                       />
                     ))
                   ) : (
@@ -428,6 +437,8 @@ export default function ExploreView({
                     onRepost={onRepost}
                     onBookmark={onBookmark}
                     onAddComment={onAddComment}
+                    currentUser={currentUser}
+                    onUpdatePost={onUpdatePost}
                     currentUserImage={currentUser.avatar}
                     onViewProfile={onViewProfile}
                     onStartMessage={onStartMessage}

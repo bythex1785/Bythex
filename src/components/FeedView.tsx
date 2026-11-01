@@ -3,12 +3,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Post, User, Story } from '../types';
 import PostCard from './PostCard';
 import StoriesBar from './StoriesBar';
-import { PenSquare, Sparkles, Filter, X, Image as ImageIcon, Link as LinkIcon, Send, Clock, Sliders, Globe, Users, ChevronDown, ChevronUp, Settings, Video } from 'lucide-react';
+import { WatchModal } from './WatchModal';
+import { GoLiveModal } from './GoLiveModal';
+import { AppLogo } from './AppLogo';
+import { PenSquare, Sparkles, Filter, X, Image as ImageIcon, Link as LinkIcon, Send, Clock, Sliders, Globe, Users, ChevronDown, ChevronUp, Settings, Mic, StopCircle, Play, Tv, Wifi, Radio, Video, Sun, Moon } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { queueOfflineAction } from '../utils/offlineSync';
+import { compressImageTo02MB } from '../utils/imageOptimizer';
+import { PWAInstallButton } from './PWAInstallButton';
+
 
 interface FeedViewProps {
   posts: Post[];
@@ -19,6 +26,7 @@ interface FeedViewProps {
   onRepost: (postId: string) => void;
   onBookmark: (postId: string) => void;
   onAddComment: (postId: string, content: string) => void;
+  onUpdatePost: (postId: string, content: string) => void;
   onPublishPost: (content: string, imageUrl: string | undefined, videoUrl: string | undefined, tagsList: string[], isOnline?: boolean, broadcastInfo?: string) => void;
   activeFilterTag: string | null;
   onClearFilter: () => void;
@@ -27,6 +35,16 @@ interface FeedViewProps {
   onAddStory: (file: File) => void;
   onStartMessage?: (userId: string) => void;
   onSharePhotoInDM?: (recipientId: string, imageUrl: string, messageText: string) => void;
+  onOpenSettings?: () => void;
+  onOpenMpesaBundles?: () => void;
+  onToggleFollow?: (userId: string) => void;
+  triggerToast?: (message: string, type?: 'success' | 'heart' | 'alert' | 'info') => void;
+  onWatch?: (post: Post) => void;
+  isFreeMode?: boolean;
+  onToggleFreeMode?: () => void;
+  onBoostPost?: (postId: string) => void;
+  darkMode?: boolean;
+  toggleDarkMode?: () => void;
 }
 
 const PRESET_ART_IMGS = [
@@ -45,6 +63,7 @@ export default function FeedView({
   onRepost,
   onBookmark,
   onAddComment,
+  onUpdatePost,
   onPublishPost,
   activeFilterTag,
   onClearFilter,
@@ -52,12 +71,23 @@ export default function FeedView({
   onViewStory,
   onAddStory,
   onStartMessage,
-  onSharePhotoInDM
+  onSharePhotoInDM,
+  onOpenSettings,
+  onOpenMpesaBundles,
+  onToggleFollow,
+  triggerToast,
+  onWatch,
+  isFreeMode: propIsFreeMode,
+  onToggleFreeMode,
+  onBoostPost,
+  darkMode,
+  toggleDarkMode
 }: FeedViewProps) {
+  const [localFreeMode, setLocalFreeMode] = useState(false);
+  const isFreeMode = propIsFreeMode !== undefined ? propIsFreeMode : localFreeMode;
   const [content, setContent] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
-  const [showOnlyVideos, setShowOnlyVideos] = useState(false);
   const [feedFilter, setFeedFilter] = useState<'following' | 'all'>('following');
   const [sortMode, setSortMode] = useState<'chrono' | 'engagement'>('chrono');
   const [weights, setWeights] = useState({
@@ -73,7 +103,113 @@ export default function FeedView({
   const [draggedFileName, setDraggedFileName] = useState('');
   const [isOnline, setIsOnline] = useState(true);
   const [broadcastInfo, setBroadcastInfo] = useState('');
+  const [isRecording, setIsRecording] = useState(false);
+  const [hiddenPostIds, setHiddenPostIds] = useState<string[]>([]);
+  const [isWatchModalOpen, setIsWatchModalOpen] = useState(false);
+  const [isGoLiveOpen, setIsGoLiveOpen] = useState(false);
+  const recognitionRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const phoneVideoInputRef = useRef<HTMLInputElement>(null);
+
+  const [pullStartY, setPullStartY] = useState<number | null>(null);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const feedScrollRef = useRef<HTMLDivElement>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (feedScrollRef.current && feedScrollRef.current.scrollTop === 0) {
+      setPullStartY(e.touches[0].clientY);
+    } else {
+      setPullStartY(null);
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (pullStartY === null || isRefreshing) return;
+    const currentY = e.touches[0].clientY;
+    const distance = currentY - pullStartY;
+    if (distance > 0) {
+      setPullDistance(Math.min(120, distance * 0.45));
+    } else {
+      setPullDistance(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pullStartY === null || isRefreshing) return;
+    if (pullDistance > 65) {
+      setIsRefreshing(true);
+      setPullDistance(70);
+      setTimeout(() => {
+        setIsRefreshing(false);
+        setPullDistance(0);
+        setPullStartY(null);
+        if (triggerToast) triggerToast('Home feed updated with latest broadcasts', 'success');
+      }, 1200);
+    } else {
+      setPullDistance(0);
+      setPullStartY(null);
+    }
+  };
+
+  // Sync drafts when coming online
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      const savedDrafts = localStorage.getItem('bythex_drafts');
+      if (savedDrafts) {
+        const drafts = JSON.parse(savedDrafts);
+        drafts.forEach((draft: any) => {
+          onPublishPost(draft.content, draft.imageUrl, draft.videoUrl, draft.tags, true, draft.broadcastInfo);
+        });
+        localStorage.removeItem('bythex_drafts');
+        alert('Offline drafts synced!');
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [onPublishPost]);
+
+  const toggleRecording = () => {
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      setIsRecording(false);
+    } else {
+      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert("Speech recognition not supported in this browser.");
+        return;
+      }
+      
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onresult = (event: any) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          transcript += event.results[i][0].transcript;
+        }
+        setContent(prev => prev + ' ' + transcript);
+      };
+
+      recognition.onend = () => {
+        setIsRecording(false);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+      setIsRecording(true);
+    }
+  };
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -84,16 +220,17 @@ export default function FeedView({
     setIsDragOver(false);
   };
 
-  const processFile = (file: File) => {
+  const processFile = async (file: File) => {
     if (file && (file.type.startsWith('image/') || file.type.startsWith('video/'))) {
       const isVideo = file.type.startsWith('video/');
-      const mediaUrl = URL.createObjectURL(file);
       if (isVideo) {
-        setVideoUrl(mediaUrl);
+        setVideoUrl(URL.createObjectURL(file));
+        setDraggedFileName(file.name);
       } else {
-        setImageUrl(mediaUrl);
+        const optimized = await compressImageTo02MB(file);
+        setImageUrl(optimized.url);
+        setDraggedFileName(`${file.name} (⚡ Optimized to ${optimized.sizeMb} MB for instant scroll)`);
       }
-      setDraggedFileName(file.name);
     }
   };
 
@@ -129,7 +266,20 @@ export default function FeedView({
       .map(tag => tag.trim().toLowerCase())
       .filter(tag => tag.length > 0);
 
-    onPublishPost(content, imageUrl || undefined, videoUrl || undefined, parsedTags, isOnline, broadcastInfo);
+    if (isOnline) {
+      onPublishPost(content, imageUrl || undefined, videoUrl || undefined, parsedTags, true, broadcastInfo);
+    } else {
+      const draft = { content, imageUrl, videoUrl, tags: parsedTags, broadcastInfo, timestamp: Date.now() };
+      const savedDrafts = localStorage.getItem('bythex_drafts');
+      const drafts = savedDrafts ? JSON.parse(savedDrafts) : [];
+      localStorage.setItem('bythex_drafts', JSON.stringify([...drafts, draft]));
+      queueOfflineAction('PUBLISH_POST', draft);
+      // Optimistically show in feed as offline post
+      onPublishPost(content, imageUrl || undefined, videoUrl || undefined, parsedTags, false, broadcastInfo);
+      if (triggerToast) {
+        triggerToast('⚡ Saved offline! Post queued to sync when reconnected.', 'info');
+      }
+    }
     
     // reset form
     setContent('');
@@ -169,17 +319,15 @@ export default function FeedView({
     return true; // display all
   });
 
-  // Step 2: Filter by active hashtag filter AND video filter
+  // Step 2: Filter by active hashtag filter
   const hashtagFiltered = activeFilterTag
     ? sourceFiltered.filter(post => post.tags.includes(activeFilterTag.toLowerCase()))
     : sourceFiltered;
 
-  const videoFiltered = showOnlyVideos
-    ? hashtagFiltered.filter(post => !!post.video)
-    : hashtagFiltered;
+  // Step 3: Filter out hidden posts
+  const visiblePosts = hashtagFiltered.filter(post => !hiddenPostIds.includes(post.id));
 
-  // Step 3: Sort according to chosen chronological or engagement scoring algorithm
-  const filteredPosts = [...videoFiltered].sort((a, b) => {
+  const filteredPosts = [...visiblePosts].sort((a, b) => {
     if (sortMode === 'chrono') {
       // strict chronological order: newest first
       const timeA = a.timestamp || 0;
@@ -197,24 +345,48 @@ export default function FeedView({
   });
 
   return (
-    <div id="feed-view-root" className="flex flex-col flex-1 border-r border-neutral-200 bg-neutral-50/20 max-h-screen overflow-y-auto min-h-screen pb-24">
+    <div 
+      id="feed-view-root" 
+      ref={feedScrollRef}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      className="flex flex-col flex-1 bg-neutral-50/20 max-h-screen overflow-y-auto min-h-screen pb-24 relative select-none md:select-auto"
+    >
+      {/* Pull-to-refresh Indicator with Loading Dots */}
+      <div 
+        className="flex items-center justify-center overflow-hidden transition-all duration-200 bg-neutral-100/90 backdrop-blur-xs text-neutral-600 font-mono text-xs w-full border-b border-neutral-200/50"
+        style={{ height: `${pullDistance}px`, opacity: pullDistance > 10 ? 1 : 0 }}
+      >
+        <div className="flex items-center gap-2 py-2">
+          {isRefreshing ? (
+            <>
+              <div className="flex items-center gap-1.5">
+                <span className="w-2 h-2 bg-neutral-900 rounded-full animate-bounce [animation-delay:-0.3s]" />
+                <span className="w-2 h-2 bg-neutral-900 rounded-full animate-bounce [animation-delay:-0.15s]" />
+                <span className="w-2 h-2 bg-neutral-900 rounded-full animate-bounce" />
+              </div>
+              <span className="font-semibold text-xs tracking-tight ml-1 text-neutral-900">Refreshing feed...</span>
+            </>
+          ) : pullDistance > 65 ? (
+            <span className="font-semibold text-xs text-neutral-900">Release to refresh feed</span>
+          ) : (
+            <span className="text-neutral-500 text-xs">Pull down to refresh</span>
+          )}
+        </div>
+      </div>
       {/* Feed Sticky Header */}
-      <header className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-neutral-200 z-10 px-5 py-4 flex items-center justify-between select-none">
+      <header className="sticky top-0 bg-white/95 backdrop-blur-md z-10 px-5 py-4 flex items-center justify-between select-none">
         <div className="flex items-center gap-3">
           {/* Logo on top-left of viewport */}
           <div 
-            className="flex items-center gap-1.5 cursor-pointer group" 
+            className="flex items-center cursor-pointer group" 
             onClick={() => {
               document.getElementById('feed-view-root')?.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             title="Scroll to top"
           >
-            <div className="relative w-8 h-8 rounded-lg bg-gradient-to-br from-neutral-900 to-black text-white flex items-center justify-center font-display font-black text-sm tracking-tighter shadow-sm overflow-hidden border border-neutral-700">
-              <span className="z-10 relative text-xs">B</span>
-              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-neutral-800 via-neutral-950 to-neutral-950 opacity-100" />
-              <div className="absolute inset-[1px] rounded-[7px] border border-white/10 pointer-events-none" />
-            </div>
-            <span className="font-display font-bold text-sm tracking-tight text-black">bythex</span>
+            <AppLogo variant="full" size="sm" />
           </div>
           <span className="text-neutral-300 font-light">|</span>
 
@@ -224,73 +396,102 @@ export default function FeedView({
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-neutral-100 px-2 py-1 rounded-full text-[10px] font-mono font-medium text-neutral-500">
-            <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse inline-block" />
-            Realtime feed sync
+          <PWAInstallButton variant="compact" />
+          {toggleDarkMode && (
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              className="p-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 transition-all cursor-pointer flex items-center justify-center shadow-xs"
+              title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            >
+              {darkMode ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-neutral-700" />}
+            </button>
+          )}
+          <div className="flex items-center gap-1 bg-neutral-100 px-2.5 py-1.5 rounded-full text-[10px] font-mono font-medium text-neutral-500">
+            <span className={`w-1.5 h-1.5 rounded-full inline-block ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-amber-500'}`} />
+            {isOnline ? 'Realtime feed sync' : 'Offline Mode (Cached)'}
           </div>
-          <button 
-            title="Video Only"
-            onClick={() => setShowOnlyVideos(!showOnlyVideos)}
-            className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-              showOnlyVideos ? 'text-black bg-neutral-200' : 'text-neutral-500 hover:text-black hover:bg-neutral-100'
-            }`}
-          >
-            <Video className="w-6 h-6" />
-          </button>
-          <button 
-            title="Settings"
-            className="p-1.5 text-neutral-500 hover:text-black hover:bg-neutral-100 rounded-full transition-colors cursor-pointer"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
         </div>
       </header>
 
+      {/* Button Video & Settings Bar (between Home Timeline header and StoriesBar) */}
+      <div style={{ height: '137.571px' }} className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white px-5 py-3.5 border-b border-indigo-500/30 flex items-center gap-3 shadow-md">
+        <button
+          onClick={() => setIsWatchModalOpen(true)}
+          style={{ width: '100px', height: '209px' }}
+          className="bg-white/15 hover:bg-white/25 text-white px-2 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer border border-white/30 group text-left flex-shrink-0 shadow-sm backdrop-blur-xs overflow-hidden"
+        >
+          <div className="w-8 h-8 rounded-lg bg-white/25 flex items-center justify-center text-white group-hover:scale-105 transition-transform flex-shrink-0 shadow-inner">
+            <Tv className="w-4 h-4 text-white" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="font-display font-bold text-sm tracking-tight flex items-center gap-1.5 text-white">
+              Watch Reels
+              <span className="bg-amber-400 text-neutral-950 font-bold text-[9px] font-mono px-2 py-0.5 rounded-full shadow-xs">LIVE</span>
+            </h2>
+            <p className="font-sans text-[11px] text-indigo-100 truncate">Explore community videos & streams</p>
+          </div>
+          <div className="flex items-center gap-1 text-xs font-mono font-bold text-indigo-100 group-hover:text-white">
+            <span>Watch</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              if (onToggleFreeMode) {
+                onToggleFreeMode();
+              } else {
+                setLocalFreeMode(!localFreeMode);
+                if (triggerToast) {
+                  triggerToast(!localFreeMode ? '🎉 Free Data Pass Activated! Unlimited zero-rated streaming & browsing.' : 'Free Pass deactivated.', 'success');
+                }
+              }
+            }}
+            title="Toggle Free Data Pass"
+            className={`px-3.5 py-3 rounded-xl transition-all cursor-pointer border flex items-center justify-center gap-2 font-display font-bold text-xs shadow-md ${
+              isFreeMode
+                ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-neutral-950 border-amber-300 animate-pulse'
+                : 'bg-white/15 hover:bg-white/25 text-white border-white/30 backdrop-blur-xs'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{isFreeMode ? '✨ Free Pass: ON' : '⚡ Free Pass'}</span>
+          </button>
+          <button
+            onClick={() => onOpenMpesaBundles ? onOpenMpesaBundles() : alert('M-Pesa Bundles')}
+            title="Buy Bundles (M-Pesa)"
+            className="px-3.5 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white rounded-xl transition-all cursor-pointer border border-emerald-400/50 flex items-center justify-center gap-1.5 font-display font-bold text-xs shadow-md group"
+          >
+            <Wifi className="w-4 h-4 group-hover:scale-110 transition-transform" />
+            <span>Buy Bundles</span>
+          </button>
+          <button
+            onClick={() => onOpenSettings ? onOpenSettings() : alert('Settings')}
+            title="Settings"
+            className="p-3 bg-white/15 hover:bg-white/25 text-white rounded-xl transition-all cursor-pointer border border-white/30 flex items-center justify-center flex-shrink-0 shadow-sm backdrop-blur-xs"
+          >
+            <Settings className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
       <StoriesBar stories={stories} currentUser={currentUser} onViewProfile={onViewProfile} onViewStory={onViewStory} onAddStory={onAddStory} />
 
-      {/* Post Creator */}
-      <div className="bg-white p-5 border-b border-neutral-200">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          <textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="What's on your mind?"
-            className="w-full p-3 rounded-xl border border-neutral-200 focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent resize-none"
-            rows={2}
-          />
-          <div className="flex justify-end gap-2 items-center">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-neutral-500 hover:text-black p-2"
-              title="Add Media (Photo or Video)"
-            >
-              <ImageIcon className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-neutral-500 hover:text-black p-2"
-              title="Add Video"
-            >
-              <Video className="w-5 h-5" />
-            </button>
-            <input 
-              type="file" 
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              accept="image/*,video/*"
-              className="hidden"
-            />
-            <button
-              type="submit"
-              className="bg-black text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-neutral-800 transition-colors"
-            >
-              Publish
-            </button>
-          </div>
-        </form>
-      </div>
+      {isWatchModalOpen && (
+        <WatchModal
+          posts={posts}
+          currentUser={currentUser}
+          onClose={() => setIsWatchModalOpen(false)}
+          onLike={onLike}
+          onAddComment={onAddComment}
+          onViewProfile={onViewProfile}
+          triggerToast={triggerToast}
+        />
+      )}
+
+
 
 
 
@@ -552,11 +753,17 @@ export default function FeedView({
                   onLike={onLike}
                   onRepost={onRepost}
                   onBookmark={onBookmark}
+                  onHide={(postId) => setHiddenPostIds(prev => [...prev, postId])}
                   onAddComment={onAddComment}
+                  currentUser={currentUser}
+                  onUpdatePost={onUpdatePost}
                   currentUserImage={currentUser.avatar}
                   onViewProfile={onViewProfile}
                   onStartMessage={onStartMessage}
                   onSharePhotoInDM={onSharePhotoInDM}
+                  followingIds={followingIds}
+                  onToggleFollow={onToggleFollow}
+                  onBoostPost={onBoostPost}
                 />
               </motion.div>
             ))

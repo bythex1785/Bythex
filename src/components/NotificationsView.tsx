@@ -10,11 +10,15 @@ import { Heart, Repeat2, MessageSquare, UserPlus, AtSign, CheckCheck } from 'luc
 interface NotificationsViewProps {
   notifications: Notification[];
   onMarkAllAsRead: () => void;
+  onSimulateNewMessage?: () => void;
+  onSimulateNewVideo?: () => void;
 }
 
 export default function NotificationsView({
   notifications,
-  onMarkAllAsRead
+  onMarkAllAsRead,
+  onSimulateNewMessage,
+  onSimulateNewVideo
 }: NotificationsViewProps) {
   
   const getNotificationIcon = (type: Notification['type']) => {
@@ -35,9 +39,9 @@ export default function NotificationsView({
   const hasUnread = notifications.some(n => !n.isRead);
 
   return (
-    <div id="notifications-view-root" className="flex flex-col flex-grow border-r border-neutral-200 bg-neutral-50/20 max-h-screen overflow-y-auto min-h-screen pb-24">
+    <div id="notifications-view-root" className="flex flex-col flex-grow bg-neutral-50/20 max-h-screen overflow-y-auto min-h-screen pb-24">
       {/* Notifications header section */}
-      <header className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-neutral-200 z-10 px-5 py-4 flex items-center justify-between select-none">
+      <header className="sticky top-0 bg-white/95 backdrop-blur-md z-10 px-5 py-4 flex items-center justify-between select-none">
         <div className="flex items-center gap-3">
           {/* Mobile Logo on top-left of viewport */}
           <div 
@@ -54,22 +58,42 @@ export default function NotificationsView({
             </div>
             <span className="font-display font-bold text-sm tracking-tight text-neutral-900 group-hover:text-black transition-colors">bythex</span>
           </div>
-          <span className="md:hidden text-neutral-250 font-light text-neutral-300">|</span>
+          <span className="md:hidden text-neutral-300 font-light">|</span>
 
           <h1 className="font-display font-medium text-lg text-neutral-900 tracking-tight">
             System Alerts
           </h1>
         </div>
-        {hasUnread && (
-          <button
-            id="btn-mark-all-read"
-            onClick={onMarkAllAsRead}
-            className="flex items-center gap-1.5 font-sans text-xs font-bold text-neutral-600 hover:text-black hover:underline cursor-pointer"
-          >
-            <CheckCheck className="w-4 h-4" />
-            Mark all read
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {onSimulateNewMessage && (
+            <button
+              onClick={onSimulateNewMessage}
+              className="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-sans text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+              title="Trigger simulated new message notification"
+            >
+              💬 +1 Message
+            </button>
+          )}
+          {onSimulateNewVideo && (
+            <button
+              onClick={onSimulateNewVideo}
+              className="px-2.5 py-1.5 rounded-xl bg-pink-50 hover:bg-pink-100 text-pink-700 font-sans text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+              title="Trigger simulated new video post notification"
+            >
+              🎥 +1 Video
+            </button>
+          )}
+          {hasUnread && (
+            <button
+              id="btn-mark-all-read"
+              onClick={onMarkAllAsRead}
+              className="flex items-center gap-1.5 font-sans text-xs font-bold text-neutral-600 hover:text-black hover:underline cursor-pointer"
+            >
+              <CheckCheck className="w-4 h-4" />
+              Mark all read
+            </button>
+          )}
+        </div>
       </header>
 
       {/* Notifications list feed */}
@@ -80,10 +104,10 @@ export default function NotificationsView({
               <div
                 key={notification.id}
                 id={`notification-node-${notification.id}`}
-                className={`flex gap-4 p-4.5 rounded-2xl border transition-all ${
+                className={`flex gap-4 p-4.5 rounded-2xl transition-all ${
                   notification.isRead 
-                    ? 'bg-white border-neutral-100' 
-                    : 'bg-neutral-50 border-neutral-300 font-medium'
+                    ? 'bg-white shadow-xs' 
+                    : 'bg-neutral-50 shadow-sm font-medium'
                 }`}
               >
                 {/* Visual marker of the action */}

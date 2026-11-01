@@ -5,7 +5,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Chat, User, Message } from '../types';
-import { Send, CheckCircle2, MessageSquare, Clock, Zap, Image as ImageIcon, Camera, X, Paperclip, Sparkles, Search, UserPlus, ArrowLeft } from 'lucide-react';
+import { Send, CheckCircle2, MessageSquare, Clock, Zap, Image as ImageIcon, Camera, X, Paperclip, Sparkles, Search, UserPlus, ArrowLeft, Settings, Ban, Trash2, BellOff, Wand2 } from 'lucide-react';
 import { MOCK_USERS } from '../data/mockData';
 
 interface MessagesViewProps {
@@ -18,6 +18,10 @@ interface MessagesViewProps {
   typingChats?: Record<string, boolean>;
   onExitMessages?: () => void;
   onRemoveMessagePhoto?: (chatId: string, messageId: string) => void;
+  onBlockUser?: (userId: string) => void;
+  onClearChat?: (chatId: string) => void;
+  triggerToast?: (message: string, type: 'success' | 'heart') => void;
+  onOpenSettings?: () => void;
 }
 
 const CHAT_IMAGE_PRESETS = [
@@ -37,7 +41,11 @@ export default function MessagesView({
   onStartNewChat,
   typingChats = {},
   onExitMessages,
-  onRemoveMessagePhoto
+  onRemoveMessagePhoto,
+  onBlockUser,
+  onClearChat,
+  triggerToast,
+  onOpenSettings
 }: MessagesViewProps) {
   const [typedText, setTypedText] = useState('');
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
@@ -45,9 +53,64 @@ export default function MessagesView({
   const [customImageUrl, setCustomImageUrl] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showNewChatPanel, setShowNewChatPanel] = useState(false);
+  const [showChatSettings, setShowChatSettings] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [showAiMenu, setShowAiMenu] = useState(false);
+  const [isAiLoading, setIsAiLoading] = useState(false);
+  
+  // AI Image generation states
+  const [showAiImageModal, setShowAiImageModal] = useState(false);
+  const [aiImagePrompt, setAiImagePrompt] = useState('');
+  const [aiImageGenerating, setAiImageGenerating] = useState(false);
+  const [generatedAiImageUrl, setGeneratedAiImageUrl] = useState<string | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const activeChat = chats.find(chat => chat.id === activeChatId) || null;
+
+  const handleAiAssist = async (aiPrompt: string) => {
+    setShowAiMenu(false);
+    setIsAiLoading(true);
+    try {
+      const context = activeChat?.messages.slice(-5).map(m => `${m.senderId === currentUser.id ? 'You' : activeChat.user.name}: ${m.content}`).join('\n') || '';
+      const res = await fetch('/api/ai/message-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: aiPrompt, context })
+      });
+      const data = await res.json();
+      if (data.reply) {
+        setTypedText(data.reply);
+      }
+    } catch (e) {
+      console.error(e);
+      setTypedText("That sounds fantastic! Let's connect soon.");
+    } finally {
+      setIsAiLoading(false);
+    }
+  };
+
+  const handleGenerateAiImage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiImagePrompt.trim()) return;
+    setAiImageGenerating(true);
+    try {
+      const res = await fetch('/api/ai/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: aiImagePrompt })
+      });
+      const data = await res.json();
+      if (data.imageUrl) {
+        setGeneratedAiImageUrl(data.imageUrl);
+      }
+    } catch (e) {
+      console.error(e);
+      setGeneratedAiImageUrl('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80');
+    } finally {
+      setAiImageGenerating(false);
+    }
+  };
 
   // Auto Scroll to the bottom on new messages
   useEffect(() => {
@@ -87,10 +150,10 @@ export default function MessagesView({
   return (
     <div id="messages-view-root" className="grid grid-cols-12 flex-1 max-h-screen min-h-screen bg-white">
       {/* 1. Chats Directory List (Col span 5) */}
-      <div className={`col-span-12 md:col-span-5 border-r border-neutral-200 h-screen overflow-y-auto flex flex-col bg-white ${
+      <div className={`col-span-12 md:col-span-5 h-screen overflow-y-auto flex flex-col bg-white ${
         activeChatId ? 'hidden md:flex' : 'flex'
       }`}>
-        <header className="px-4 py-4 border-b border-neutral-200 sticky top-0 bg-white/95 backdrop-blur-md z-10 select-none">
+        <header className="px-4 py-4 sticky top-0 bg-white/95 backdrop-blur-md z-10 select-none">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               {/* Back / Exit Arrow Button to exit messaging completely */}
@@ -129,9 +192,21 @@ export default function MessagesView({
                 Direct Messages
               </h1>
             </div>
-            <span className="bg-neutral-100 text-[10px] font-mono font-bold text-neutral-600 px-2 py-0.5 rounded-full">
-              {chats.length} active circles
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="bg-neutral-100 text-[10px] font-mono font-bold text-neutral-600 px-2.5 py-1 rounded-full">
+                {chats.length} active circles
+              </span>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="p-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 transition-colors cursor-pointer flex items-center justify-center shadow-2xs"
+                  title="Open Settings & Blocked Users"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         </header>
 
@@ -221,12 +296,15 @@ export default function MessagesView({
                         className="flex items-center justify-between p-2 rounded-xl hover:bg-white border border-transparent hover:border-indigo-100 cursor-pointer transition-all active:scale-99"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <img 
-                            src={u.avatar} 
-                            alt={u.name} 
-                            className="w-8 h-8 rounded-full object-cover border border-neutral-200"
-                            referrerPolicy="no-referrer"
-                          />
+                          <div className="relative flex-shrink-0">
+                            <img 
+                              src={u.avatar} 
+                              alt={u.name} 
+                              className="w-8 h-8 rounded-full object-cover border border-neutral-200"
+                              referrerPolicy="no-referrer"
+                            />
+                            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white shadow-2xs" />
+                          </div>
                           <div className="min-w-0 leading-tight">
                             <h4 className="font-sans text-xs font-semibold text-neutral-900 truncate">
                               {u.name}
@@ -317,7 +395,7 @@ export default function MessagesView({
                     className="w-11 h-11 rounded-full object-cover border border-neutral-200"
                     referrerPolicy="no-referrer"
                   />
-
+                  <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white shadow-2xs" />
                 </div>
                 <div className="flex-grow min-w-0">
                   <div className="flex items-center justify-between">
@@ -335,7 +413,14 @@ export default function MessagesView({
                   <p className={`font-sans text-xs mt-1.5 truncate ${
                     chat.unreadCount > 0 && !isSelected ? 'text-black font-semibold' : 'text-neutral-500'
                   }`}>
-                    {lastMessage ? lastMessage.content : 'No messages yet.'}
+                    {typingChats[chat.id] ? (
+                      <span className="text-fuchsia-600 font-medium flex items-center gap-1 animate-pulse">
+                        <span className="w-1.5 h-1.5 bg-fuchsia-500 rounded-full animate-ping inline-block flex-shrink-0" />
+                        @{chat.user.username} is typing...
+                      </span>
+                    ) : (
+                      lastMessage ? lastMessage.content : 'No messages yet.'
+                    )}
                   </p>
                   {showDifferentMatch && (
                     <p className="font-sans text-[10px] text-neutral-500 bg-neutral-100 px-2 py-1 rounded-lg mt-1 truncate flex items-center gap-1">
@@ -361,40 +446,117 @@ export default function MessagesView({
         {activeChat ? (
           <>
             {/* Conversation Active Header */}
-            <header className="px-5 py-3.5 border-b border-neutral-200 bg-white flex justify-between items-center select-none shadow-sm/30">
+            <header className={`px-5 py-3.5 border-b border-purple-100 bg-gradient-to-r from-purple-50 via-fuchsia-50/40 to-pink-50 flex justify-between items-center select-none shadow-sm transition-all duration-300 ${
+              typingChats[activeChat.id] ? 'animate-pulse ring-2 ring-purple-300/80 bg-purple-100/80' : ''
+            }`}>
               <div className="flex items-center gap-2.5">
                 {/* Back Arrow to exit active chat room and return to Directory list on mobile or clear context */}
                 <button
                   id="btn-close-active-chat"
                   type="button"
                   onClick={() => setActiveChatId(null)}
-                  className="p-1.5 rounded-xl hover:bg-neutral-100 text-neutral-505 hover:text-black transition-colors flex items-center justify-center gap-1 cursor-pointer mr-0.5"
+                  className="p-1.5 rounded-xl hover:bg-white text-purple-700 hover:text-black transition-colors flex items-center justify-center gap-1 cursor-pointer mr-0.5 border border-purple-200"
                   title="Exit Chat Room"
                 >
-                  <ArrowLeft className="w-5 h-5 text-neutral-600" />
+                  <ArrowLeft className="w-5 h-5 text-purple-700" />
                 </button>
                 <div className="relative">
                   <img 
                     src={activeChat.user.avatar} 
                     alt={activeChat.user.name} 
-                    className="w-10 h-10 rounded-full object-cover border border-neutral-200"
+                    className="w-10 h-10 rounded-full object-cover border-2 border-purple-400 shadow-sm"
                     referrerPolicy="no-referrer"
                   />
-
+                  <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white shadow-2xs" />
                 </div>
                 <div className="flex flex-col leading-none">
-                  <span className="font-sans text-xs font-bold text-neutral-950 flex items-center gap-0.5">
+                  <span className="font-sans text-xs font-bold text-purple-950 flex items-center gap-1">
                     {activeChat.user.name}
-                    {activeChat.user.isVerified && <span className="text-blue-500 text-[10px]">✓</span>}
+                    {activeChat.user.isVerified && <span className="bg-blue-600 text-white rounded-full w-3.5 h-3.5 flex items-center justify-center text-[9px]">✓</span>}
                   </span>
-                  <span className="font-mono text-[10px] text-neutral-400 mt-0.5">
-                    @{activeChat.user.username}
+                  <span className="font-mono text-[10px] text-purple-700 mt-0.5 font-medium flex items-center gap-1">
+                    @{activeChat.user.username} • {typingChats[activeChat.id] ? (
+                      <span className="text-fuchsia-600 font-bold flex items-center gap-1 animate-pulse">
+                        <span className="w-1.5 h-1.5 bg-fuchsia-500 rounded-full animate-ping" />
+                        typing...
+                      </span>
+                    ) : (
+                      <span className="text-emerald-600 font-semibold">Active Now</span>
+                    )}
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 font-mono text-[10px] text-neutral-500 bg-neutral-100 px-2.5 py-1 rounded-lg">
-                <Zap className="w-3 h-3 text-yellow-500" />
-                Simulator Active
+              <div className="relative flex items-center gap-2">
+                <div className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] text-fuchsia-800 bg-gradient-to-r from-purple-100 to-fuchsia-100 px-3 py-1.5 rounded-full border border-purple-200 shadow-2xs">
+                  <Sparkles className="w-3.5 h-3.5 text-fuchsia-600 animate-spin" />
+                  Colorful Chat Live
+                </div>
+                
+                {/* Chat Settings Gear Button */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowChatSettings(!showChatSettings)}
+                    className="p-2 rounded-xl bg-white/80 hover:bg-white text-purple-900 border border-purple-200 shadow-2xs transition-colors cursor-pointer flex items-center justify-center"
+                    title="Chat Settings & Options"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+
+                  {showChatSettings && (
+                    <div className="absolute right-0 mt-2 w-52 bg-white rounded-2xl shadow-xl border border-neutral-200 p-1.5 z-30 flex flex-col gap-1 select-none">
+                      <div className="px-3 py-2 border-b border-neutral-100 mb-1">
+                        <span className="font-mono text-[9px] uppercase tracking-wider text-neutral-400 font-bold block">Chat Options</span>
+                        <span className="font-sans text-xs font-bold text-neutral-900 truncate block">@{activeChat.user.username}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMuted(!isMuted);
+                          setShowChatSettings(false);
+                          if (triggerToast) triggerToast(isMuted ? 'Chat notifications unmuted' : 'Chat notifications muted 🔕', 'success');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-sans text-neutral-700 hover:bg-neutral-100 transition-colors flex items-center gap-2 cursor-pointer"
+                      >
+                        <BellOff className="w-3.5 h-3.5 text-neutral-500" />
+                        <span>{isMuted ? 'Unmute Notifications' : 'Mute Notifications'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowChatSettings(false);
+                          if (onClearChat && activeChat) {
+                            onClearChat(activeChat.id);
+                          }
+                          if (triggerToast) triggerToast('Chat history cleared 🗑️', 'success');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-sans text-neutral-700 hover:bg-neutral-100 transition-colors flex items-center gap-2 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-neutral-500" />
+                        <span>Clear Messages</span>
+                      </button>
+
+                      <div className="h-[1px] bg-neutral-100 my-1" />
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowChatSettings(false);
+                          if (onBlockUser && activeChat) {
+                            onBlockUser(activeChat.user.id);
+                          }
+                          setActiveChatId(null);
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-sans text-rose-600 hover:bg-rose-50 transition-colors flex items-center gap-2 cursor-pointer font-semibold"
+                      >
+                        <Ban className="w-3.5 h-3.5 text-rose-500" />
+                        <span>Block @{activeChat.user.username}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </header>
 
@@ -419,8 +581,8 @@ export default function MessagesView({
                   >
                     <div className={`px-4 py-2.5 rounded-2xl text-xs md:text-sm shadow-sm leading-relaxed whitespace-pre-line ${
                       isMyMessage 
-                        ? 'bg-neutral-950 text-white rounded-br-none' 
-                        : 'bg-white text-neutral-900 border border-neutral-200/60 rounded-bl-none'
+                        ? 'bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 text-white rounded-br-none shadow-md' 
+                        : 'bg-white text-purple-950 border border-purple-200/80 rounded-bl-none shadow-xs'
                     }`}>
                       {msg.image && (
                         <div 
@@ -703,6 +865,61 @@ export default function MessagesView({
               )}
 
               <form onSubmit={handleSend} id="chat-input-toolbar" className="flex items-center gap-2">
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowAiMenu(prev => !prev)}
+                    className="p-3 rounded-xl border bg-indigo-50/80 hover:bg-indigo-100 border-indigo-200 text-indigo-600 flex items-center justify-center transition-colors select-none shadow-xs cursor-pointer"
+                    title="Gemini AI Message Assist"
+                  >
+                    <Sparkles className={`w-4 h-4 ${isAiLoading ? 'animate-spin' : 'animate-pulse'}`} />
+                  </button>
+
+                  {showAiMenu && (
+                    <div className="absolute bottom-full left-0 mb-2 w-64 bg-white border border-neutral-200 rounded-2xl shadow-xl p-3 z-50 font-sans">
+                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-neutral-100">
+                        <span className="font-display font-bold text-xs text-neutral-900 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                          Gemini AI Assist
+                        </span>
+                        <button type="button" onClick={() => setShowAiMenu(false)} className="text-neutral-400 hover:text-neutral-600">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleAiAssist("Draft a friendly, upbeat reply acknowledging what they said.")}
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-neutral-100 text-neutral-700 font-medium transition-colors cursor-pointer"
+                        >
+                          ✨ Suggest Friendly Reply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAiAssist("Write an enthusiastic, energetic response with emojis.")}
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-neutral-100 text-neutral-700 font-medium transition-colors cursor-pointer"
+                        >
+                          🔥 Hype & Energy Response
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAiAssist("Draft a polite, professional collaboration inquiry.")}
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-neutral-100 text-neutral-700 font-medium transition-colors cursor-pointer"
+                        >
+                          💼 Professional Collaboration
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAiAssist("Write a thoughtful, supportive message expressing appreciation.")}
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-neutral-100 text-neutral-700 font-medium transition-colors cursor-pointer"
+                        >
+                          ❤️ Warm & Supportive
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setShowPhotoSelector(prev => !prev)}
@@ -716,6 +933,15 @@ export default function MessagesView({
                   title="Attach Photo"
                 >
                   <ImageIcon className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAiImageModal(true)}
+                  className="p-3 rounded-xl border bg-fuchsia-50/80 hover:bg-fuchsia-100 border-fuchsia-200 text-fuchsia-700 flex items-center justify-center transition-colors select-none shadow-xs cursor-pointer"
+                  title="Create & Edit Image with Gemini AI"
+                >
+                  <Wand2 className="w-4 h-4" />
                 </button>
 
                 <input
@@ -737,6 +963,113 @@ export default function MessagesView({
                 </button>
               </form>
             </div>
+
+            {/* AI Image Generation & Editing Modal */}
+            {showAiImageModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-neutral-200 overflow-hidden flex flex-col font-sans">
+                  <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between bg-gradient-to-r from-purple-50 to-fuchsia-50">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-600 to-pink-600 text-white flex items-center justify-center shadow-sm">
+                        <Wand2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="font-display font-bold text-sm text-neutral-900">Gemini AI Image Studio</h3>
+                        <p className="font-mono text-[10px] text-purple-700">Create & Edit with Text Prompts</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAiImageModal(false);
+                        setGeneratedAiImageUrl(null);
+                        setAiImagePrompt('');
+                      }}
+                      className="p-1.5 rounded-xl hover:bg-white text-neutral-400 hover:text-neutral-700 transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="p-6 flex flex-col gap-4">
+                    <form onSubmit={handleGenerateAiImage} className="flex flex-col gap-3">
+                      <label className="font-sans text-xs font-semibold text-neutral-700">
+                        Describe what image you want to create or edit:
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={aiImagePrompt}
+                        onChange={(e) => setAiImagePrompt(e.target.value)}
+                        placeholder="e.g. A futuristic cybernetic Tokyo workspace with neon shaders and cinematic lighting..."
+                        className="w-full bg-neutral-50 border border-neutral-200 rounded-2xl p-3 text-xs focus:outline-none focus:border-purple-500 font-sans resize-none"
+                      />
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          'Cyberpunk neon workspace 🌆',
+                          'Minimalist wireframe UI mockup ✨',
+                          'Cosmic purple abstract art 🌌',
+                          'Creative coffee aesthetic ☕'
+                        ].map((suggestion, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setAiImagePrompt(suggestion)}
+                            className="text-[10px] bg-purple-50 hover:bg-purple-100 text-purple-800 px-2.5 py-1 rounded-lg border border-purple-200 transition-colors font-medium"
+                          >
+                            {suggestion}
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={!aiImagePrompt.trim() || aiImageGenerating}
+                        className="mt-1 w-full py-3 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:opacity-95 disabled:opacity-40 text-white rounded-xl font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Wand2 className={`w-4 h-4 ${aiImageGenerating ? 'animate-spin' : ''}`} />
+                        <span>{aiImageGenerating ? 'Generating AI Image...' : 'Generate with Gemini AI'}</span>
+                      </button>
+                    </form>
+
+                    {generatedAiImageUrl && (
+                      <div className="mt-2 flex flex-col gap-3 animate-in fade-in duration-200">
+                        <div className="relative rounded-2xl overflow-hidden border border-purple-200 shadow-md aspect-square bg-neutral-100">
+                          <img src={generatedAiImageUrl} alt="Generated AI Artwork" className="w-full h-full object-cover" />
+                          <span className="absolute bottom-2 left-2 bg-black/75 backdrop-blur-md text-white font-mono text-[9px] px-2.5 py-1 rounded-lg">
+                            ✨ Gemini AI Generated
+                          </span>
+                        </div>
+
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttachedImage(generatedAiImageUrl);
+                              setShowAiImageModal(false);
+                              setGeneratedAiImageUrl(null);
+                              setAiImagePrompt('');
+                              if (triggerToast) triggerToast('AI image attached to message! 🎨', 'success');
+                            }}
+                            className="flex-1 py-3 bg-black hover:bg-neutral-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Attach & Send in Chat</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGeneratedAiImageUrl(null)}
+                            className="px-4 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-semibold transition-colors"
+                          >
+                            Retry
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         ) : (
           <div className="flex-grow flex flex-col items-center justify-center text-center p-6 select-none bg-neutral-50/30 font-sans">

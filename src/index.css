@@ -7,9 +7,16 @@
   --font-mono: "Fira Code", monospace;
   
   --color-brand-primary: #0a0a0a;
-  --color-brand-secondary: #ff3366;
-  --color-brand-accent: #2563eb;
+  --color-brand-secondary: #8b5cf6;
+  --color-brand-accent: #8b5cf6;
   --color-brand-muted: #737373;
+}
+
+/* Custom text mix gradient: purple, white, black */
+.text-purple-black-mix {
+  background: linear-gradient(135deg, #a855f7 0%, #000000 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 /* Custom scrollbars */
@@ -33,6 +40,6 @@
 
 body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  background-color: #fafafa;
-  color: #0d0d0d;
+  background-color: Canvas;
+  color: CanvasText;
 }

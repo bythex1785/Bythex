@@ -12,6 +12,8 @@ export interface User {
   joinedDate?: string;
   followingCount: number;
   followersCount: number;
+  language?: string;
+  country?: string;
 }
 
 export interface Story {
@@ -32,6 +34,7 @@ export interface Comment {
   postId: string;
   user: User;
   content: string;
+  image?: string;
   createdAt: string;
   likesCount: number;
 }
@@ -49,12 +52,16 @@ export interface Post {
   isLiked?: boolean;
   isReposted?: boolean;
   isBookmarked?: boolean;
+  isBoosted?: boolean;
   isOnline?: boolean;
   broadcastInfo?: string;
   image?: string;
   video?: string;
+  music?: string;
+  musicSync?: number;
   originalAuthor?: User;
   createdAt: string;
+  bookmarkTags?: string[];
 }
 
 export interface Notification {
@@ -93,4 +100,4 @@ export interface Message {
   image?: string;
 }
 
-export type ActiveTab = 'home' | 'explore' | 'notifications' | 'messages' | 'profile' | 'bookmarks' | 'activity';
+export type ActiveTab = 'home' | 'explore' | 'notifications' | 'messages' | 'profile' | 'bookmarks' | 'activity' | 'watch' | 'analytics';
